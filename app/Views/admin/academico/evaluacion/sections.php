@@ -6,7 +6,7 @@ $h=static fn($v):string=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 ?>
 <div class="page-head"><div><span class="eyebrow">ACADÉMICO · EVALUACIÓN</span><h1>Esquemas por sección</h1><p>Asigna una versión publicada y vigente. Cada sección conserva su versión de forma permanente.</p></div><a href="<?=$h($u)?>/admin/academico/evaluacion">Volver a esquemas</a></div>
 <?php if($error || $notice): ?><dialog id="eval-feedback" style="max-width:540px;border:1px solid #ccd5e2;border-radius:12px;padding:24px"><h3><?=$error?'No se pudo reasignar':'Reasignación completada'?></h3><p><?=$h($error?:$notice)?></p><form method="dialog"><button class="btn btn-primary">Entendido</button></form></dialog><script>document.getElementById('eval-feedback').showModal();</script><?php endif; ?>
-<section class="card"><p>Solo se permiten asignaciones iniciales a secciones activas que aún no han iniciado. La asignación queda bloqueada; no modifica notas ni sincroniza Moodle.</p>
+<section class="card"><a class="btn btn-primary" href="<?=$h($u)?>/admin/academico/evaluacion/masiva">Asignación masiva por período, carrera o asignatura</a><p>Solo se permiten asignaciones iniciales a secciones activas que aún no han iniciado. La asignación queda bloqueada; no modifica notas ni sincroniza Moodle.</p>
 <div class="table-scroll"><table><thead><tr><th>Período</th><th>Sección / asignatura</th><th>Estado</th><th>Esquema asignado</th><th>Acción</th></tr></thead><tbody>
 <?php foreach($sections as $section):
 $assigned=$section['asignacion_id']!==null;

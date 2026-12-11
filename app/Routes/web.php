@@ -96,6 +96,8 @@ $router->get(
 
 
 // v0.11.38 - Evaluación: diagnóstico de esquemas (solo lectura)
+$router->get('/admin/academico/evaluacion/masiva', [\App\Controllers\Admin\EvaluationController::class, 'batchForm']);
+$router->post('/admin/academico/evaluacion/masiva', [\App\Controllers\Admin\EvaluationController::class, 'batchSave']);
 $router->get('/admin/academico/evaluacion/secciones', [\App\Controllers\Admin\EvaluationController::class, 'sections']);
 $router->post('/admin/academico/evaluacion/secciones/reasignar', [\App\Controllers\Admin\EvaluationController::class, 'reassignSection']);
 $router->post('/admin/academico/evaluacion/secciones/asignar', [\App\Controllers\Admin\EvaluationController::class, 'assignSection']);

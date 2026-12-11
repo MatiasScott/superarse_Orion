@@ -59,8 +59,8 @@ final class EvaluationRepository
         $this->db->beginTransaction();
         try {
             $q=$this->db->prepare(
-                'SELECT s.id,s.activo,s.deleted_at,s.fecha_apertura,o.activo AS oferta_activa '
-                .'FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id '
+                'SELECT s.id,s.activo,s.deleted_at,s.fecha_apertura,s.fecha_cierre,es.codigo AS estado_codigo,o.activo AS oferta_activa '
+                .'FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN estados_seccion es ON es.id=s.estado_seccion_id '
                 .'WHERE s.id=? FOR UPDATE'
             );
             $q->execute([$sectionId]);
@@ -69,9 +69,11 @@ final class EvaluationRepository
                 || (int)$section['oferta_activa']!==1) {
                 throw new \RuntimeException('La sección no está activa o disponible.');
             }
+            if (!in_array($section['estado_codigo'],['BORRADOR','ABIERTA'],true) || ($section['fecha_cierre']!==null && strtotime((string)$section['fecha_cierre'])<=time())) throw new \RuntimeException('Estado o fecha de cierre no permite asignación inicial.');
             if ($section['fecha_apertura']!==null && strtotime((string)$section['fecha_apertura'])<=time()) {
                 throw new \RuntimeException('La sección ya inició; su esquema debe revisarse antes de asignar.');
             }
+            $this->assertNoEvidence($sectionId);
             $q=$this->db->prepare('SELECT id FROM seccion_esquema_evaluacion WHERE seccion_id=? FOR UPDATE');
             $q->execute([$sectionId]);
             if ($q->fetchColumn()) throw new \RuntimeException('Esta sección ya tiene un esquema asignado.');
@@ -107,9 +109,10 @@ final class EvaluationRepository
         }
         $this->db->beginTransaction();
         try {
-            $q=$this->db->prepare('SELECT s.id,s.activo,s.deleted_at,o.activo AS oferta_activa FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id WHERE s.id=? FOR UPDATE');
+            $q=$this->db->prepare('SELECT s.id,s.activo,s.deleted_at,s.fecha_cierre,es.codigo AS estado_codigo,o.activo AS oferta_activa FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN estados_seccion es ON es.id=s.estado_seccion_id WHERE s.id=? FOR UPDATE');
             $q->execute([$sectionId]); $section=$q->fetch(PDO::FETCH_ASSOC);
             if (!$section || (int)$section['activo']!==1 || $section['deleted_at']!==null || (int)$section['oferta_activa']!==1) throw new \RuntimeException('La sección u oferta no está activa.');
+            if (in_array($section['estado_codigo'],['CERRADA','ANULADA'],true) || ($section['fecha_cierre']!==null && strtotime((string)$section['fecha_cierre'])<=time())) throw new \RuntimeException('Sección cerrada o anulada.');
             $q=$this->db->prepare('SELECT id,esquema_version_id FROM seccion_esquema_evaluacion WHERE seccion_id=? FOR UPDATE');
             $q->execute([$sectionId]); $old=$q->fetch(PDO::FETCH_ASSOC);
             if (!$old) throw new \RuntimeException('La sección no tiene una asignación previa.');
@@ -117,6 +120,17 @@ final class EvaluationRepository
             $q=$this->db->prepare("SELECT v.id FROM esquema_evaluacion_versiones v JOIN estados_esquema_evaluacion st ON st.id=v.estado_esquema_id JOIN esquemas_evaluacion e ON e.id=v.esquema_evaluacion_id WHERE v.id=? AND st.codigo='PUBLICADO' AND st.activo=1 AND e.activo=1 AND e.deleted_at IS NULL AND v.vigente_desde<=CURDATE() AND (v.vigente_hasta IS NULL OR v.vigente_hasta>=CURDATE()) FOR UPDATE");
             $q->execute([$versionId]); if (!$q->fetchColumn()) throw new \RuntimeException('La nueva versión debe estar publicada y vigente hoy.');
             // Política conservadora: bloquear incluso ante recursos creados, vínculos, notas o cierres.
+            $this->assertNoEvidence($sectionId);
+            $q=$this->db->prepare('INSERT INTO historial_reasignacion_esquema_tics (seccion_id,asignacion_id,version_anterior_id,version_nueva_id,usuario_tics_id,motivo) VALUES (?,?,?,?,?,?)');
+            $q->execute([$sectionId,(int)$old['id'],(int)$old['esquema_version_id'],$versionId,$actor,$reason]);
+            $q=$this->db->prepare('UPDATE seccion_esquema_evaluacion SET esquema_version_id=?,asignado_por_usuario_id=?,fecha_asignacion=NOW(),bloqueado=1,fecha_bloqueo=NOW(),observacion=? WHERE id=?');
+            $q->execute([$versionId,$actor,'Reasignación excepcional TICs. Consultar historial de auditoría.',(int)$old['id']]);
+            $this->db->commit();
+        }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
+    }
+
+    private function assertNoEvidence(int $sectionId): void
+    {
             $checks=[
                 'SELECT 1 FROM recursos_evaluables WHERE seccion_id=? LIMIT 1',
                 'SELECT 1 FROM recurso_parametro_evaluacion WHERE seccion_id=? LIMIT 1',
@@ -125,13 +139,31 @@ final class EvaluationRepository
                 'SELECT 1 FROM resultados_finales_asignatura rf JOIN matricula_asignaturas ma ON ma.id=rf.matricula_asignatura_id WHERE ma.seccion_id=? LIMIT 1',
                 'SELECT 1 FROM cierre_parcial_seccion WHERE seccion_id=? LIMIT 1',
             ];
-            foreach($checks as $sql){$q=$this->db->prepare($sql);$q->execute([$sectionId]);if($q->fetchColumn())throw new \RuntimeException('Reasignación bloqueada: existen recursos, vinculaciones, calificaciones, resultados o cierres académicos.');}
-            $q=$this->db->prepare('INSERT INTO historial_reasignacion_esquema_tics (seccion_id,asignacion_id,version_anterior_id,version_nueva_id,usuario_tics_id,motivo) VALUES (?,?,?,?,?,?)');
-            $q->execute([$sectionId,(int)$old['id'],(int)$old['esquema_version_id'],$versionId,$actor,$reason]);
-            $q=$this->db->prepare('UPDATE seccion_esquema_evaluacion SET esquema_version_id=?,asignado_por_usuario_id=?,fecha_asignacion=NOW(),bloqueado=1,fecha_bloqueo=NOW(),observacion=? WHERE id=?');
-            $q->execute([$versionId,$actor,'Reasignación excepcional TICs. Consultar historial de auditoría.',(int)$old['id']]);
-            $this->db->commit();
-        }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
+            foreach($checks as $sql){$q=$this->db->prepare($sql);$q->execute([$sectionId]);if($q->fetchColumn())throw new \RuntimeException('Asignación bloqueada: existen recursos, vinculaciones, calificaciones, resultados o cierres académicos.');}
+    }
+
+    public function batchOptions(): array
+    {
+        return [
+            'periods'=>$this->db->query('SELECT id,nombre FROM periodos_academicos WHERE activo=1 AND deleted_at IS NULL ORDER BY fecha_inicio DESC')->fetchAll(PDO::FETCH_ASSOC),
+            'careers'=>$this->db->query('SELECT id,nombre FROM carreras WHERE activo=1 AND deleted_at IS NULL ORDER BY nombre')->fetchAll(PDO::FETCH_ASSOC),
+            'subjects'=>$this->db->query('SELECT id,nombre FROM asignaturas ORDER BY nombre')->fetchAll(PDO::FETCH_ASSOC),
+        ];
+    }
+
+    public function batchPreview(int $period,int $career,int $subject,int $version): array
+    {
+        if ($period<=0 || $career<0 || $subject<0 || !in_array($version,array_map('intval',array_column($this->assignableVersions(),'id')),true)) throw new \InvalidArgumentException('Seleccione período y versión vigente.');
+        $sql="SELECT s.id,s.codigo,s.nombre,s.activo,s.fecha_apertura,s.fecha_cierre,es.codigo estado,o.activo oferta_activa,c.nombre carrera,a.nombre asignatura,see.id asignacion FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id JOIN malla_asignaturas ma ON ma.id=s.malla_asignatura_id JOIN asignaturas a ON a.id=ma.asignatura_id JOIN estados_seccion es ON es.id=s.estado_seccion_id JOIN periodos_academicos p ON p.id=o.periodo_academico_id LEFT JOIN seccion_esquema_evaluacion see ON see.seccion_id=s.id WHERE s.deleted_at IS NULL AND p.activo=1 AND p.deleted_at IS NULL AND o.periodo_academico_id=?";
+        $args=[$period]; if($career){$sql.=' AND o.carrera_id=?';$args[]=$career;} if($subject){$sql.=' AND a.id=?';$args[]=$subject;}
+        $q=$this->db->prepare($sql.' ORDER BY c.nombre,a.nombre,s.id');$q->execute($args);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        foreach($rows as &$r){
+            $r['motivo']='';
+            if($r['asignacion']!==null)$r['motivo']='Ya asignada';
+            elseif(!(int)$r['activo'] || !(int)$r['oferta_activa'] || !in_array($r['estado'],['BORRADOR','ABIERTA'],true))$r['motivo']='Estado no elegible';
+            elseif(($r['fecha_apertura']!==null && strtotime($r['fecha_apertura'])<=time()) || ($r['fecha_cierre']!==null && strtotime($r['fecha_cierre'])<=time()))$r['motivo']='Iniciada o cerrada';
+            else {try{$this->assertNoEvidence((int)$r['id']);}catch(\PDOException $e){throw $e;}catch(\RuntimeException $e){$r['motivo']=$e->getMessage();}}
+        }unset($r);return $rows;
     }
 
     /** Crea una identidad nueva y su primer borrador, en una sola transacción. */
@@ -453,15 +485,8 @@ final class EvaluationRepository
             $q->execute([$versionId]);
             $partials = $q->fetchAll(PDO::FETCH_ASSOC);
             $active = array_values(array_filter($partials, static fn($p) => (int)$p['activo'] === 1));
-            $single=count($active)===1 && strtoupper(trim((string)$active[0]['codigo']))==='UNICO' && abs((float)$active[0]['ponderacion_nota_final']-100)<0.001;
-            if (!$single && count($active)!==2) throw new \RuntimeException('Se requiere P1/P2 al 50 % o evaluación única al 100 %.');
-            $codes = [];
+            if (!$active || array_sum(array_map(static fn($p)=>(int)round((float)$p['ponderacion_nota_final']*100),$active))!==10000) throw new \RuntimeException('Los parciales activos deben sumar exactamente 100 %.');
             foreach ($active as $partial) {
-                $code = strtoupper(trim((string)$partial['codigo']));
-                if (!$single && (!in_array($code, ['P1','P2'], true) || isset($codes[$code]) || abs((float)$partial['ponderacion_nota_final'] - 50.0) > 0.001)) {
-                    throw new \RuntimeException('P1 y P2 deben tener una ponderación de 50 % cada uno.');
-                }
-                $codes[$code] = true;
                 $q = $this->db->prepare('SELECT activo,ponderacion_parcial FROM parametros_evaluacion WHERE parcial_id=? FOR UPDATE');
                 $q->execute([(int)$partial['id']]);
                 $params = array_values(array_filter($q->fetchAll(PDO::FETCH_ASSOC), static fn($p) => (int)$p['activo'] === 1));

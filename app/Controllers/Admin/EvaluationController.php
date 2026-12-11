@@ -27,6 +27,35 @@ final class EvaluationController
         ]);
     }
 
+    public function batchForm(Request $r): void
+    {
+        AccessService::require('academico.oferta.gestionar');
+        $repo=$this->repo();
+        View::render('admin/academico/evaluacion/batch', $repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null]);
+    }
+
+    public function batchSave(Request $r): void
+    {
+        AccessService::require('academico.oferta.gestionar');
+        if (!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
+        $repo=$this->repo();$data=$repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null];
+        try {
+            if($r->input('operacion')==='confirmar'){
+                $plan=Session::get('eval_batch_plan');Session::set('eval_batch_plan',null);
+                $actor=(int)(Session::get('auth_user')['id']??0);
+                if(!$plan || $actor!==$plan['actor'] || !hash_equals($plan['token'],(string)$r->input('plan')) || time()>$plan['expires'])throw new \RuntimeException('Vista previa vencida. Genere otra.');
+                $fresh=$repo->batchPreview(...$plan['filters']);$eligible=[];foreach($fresh as $row)if($row['motivo']==='')$eligible[(int)$row['id']]=true;
+                $results=[];foreach($plan['ids'] as $id){try{if(!isset($eligible[$id]))throw new \RuntimeException('Ya no cumple las condiciones de la vista previa.');$repo->assignVersionToSection($id,$plan['filters'][3],$actor);$results[]=['id'=>$id,'resultado'=>'Asignada'];}catch(\RuntimeException|\InvalidArgumentException $e){$results[]=['id'=>$id,'resultado'=>$e instanceof \PDOException?'Error de base de datos; revisar registro.':$e->getMessage()];}}
+                $data['results']=$results;
+            }else{
+                Session::set('eval_batch_plan',null);$filters=[(int)$r->input('periodo'),(int)$r->input('carrera'),(int)$r->input('asignatura'),(int)$r->input('version')];
+                $data['rows']=$repo->batchPreview(...$filters);$data['selected']=$filters;$data['plan']=bin2hex(random_bytes(24));
+                Session::set('eval_batch_plan',['token'=>$data['plan'],'filters'=>$filters,'ids'=>array_map('intval',array_column(array_filter($data['rows'],static fn($x)=>$x['motivo']===''),'id')),'actor'=>(int)(Session::get('auth_user')['id']??0),'expires'=>time()+900]);
+            }
+        }catch(\RuntimeException|\InvalidArgumentException $e){$data['error']=$e instanceof \PDOException?'Error de base de datos. No continúe sin revisar.':$e->getMessage();}
+        View::render('admin/academico/evaluacion/batch',$data);
+    }
+
     public function assignSection(Request $r): never
     {
         if (!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
