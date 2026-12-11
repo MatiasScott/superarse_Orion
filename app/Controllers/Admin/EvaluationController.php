@@ -71,6 +71,26 @@ final class EvaluationController
         Response::redirect('/admin/academico/evaluacion/secciones');
     }
 
+    public function createForm(Request $r): void
+    {
+        AccessService::require('academico.oferta.gestionar');
+        View::render('admin/academico/evaluacion/create', ['title'=>'Nuevo esquema independiente']);
+    }
+
+    public function createSave(Request $r): never
+    {
+        AccessService::require('academico.oferta.gestionar');
+        if (!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
+        try {
+            $id=$this->repo()->createSchema((string)$r->input('codigo'),(string)$r->input('nombre'),(string)$r->input('descripcion'),(string)$r->input('vigente_desde'),(int)(Session::get('auth_user')['id']??0));
+        } catch (\InvalidArgumentException|\RuntimeException $e) {
+            Session::set('evaluacion_create_error',$e instanceof \PDOException?'No se pudo crear el esquema. Verifica la configuración de la base de datos.':$e->getMessage());
+            Response::redirect('/admin/academico/evaluacion/nuevo');
+        }
+        Session::set('evaluacion_notice','Esquema independiente creado en borrador.');
+        Response::redirect('/admin/academico/evaluacion/ver?id='.$id);
+    }
+
     public function index(Request $r): void
     {
         AccessService::require('academico.oferta.ver');

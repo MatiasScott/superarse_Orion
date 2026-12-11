@@ -100,6 +100,8 @@ $router->get('/admin/academico/evaluacion/secciones', [\App\Controllers\Admin\Ev
 $router->post('/admin/academico/evaluacion/secciones/reasignar', [\App\Controllers\Admin\EvaluationController::class, 'reassignSection']);
 $router->post('/admin/academico/evaluacion/secciones/asignar', [\App\Controllers\Admin\EvaluationController::class, 'assignSection']);
 $router->get('/admin/academico/evaluacion', [\App\Controllers\Admin\EvaluationController::class, 'index']);
+$router->get('/admin/academico/evaluacion/nuevo', [\App\Controllers\Admin\EvaluationController::class, 'createForm']);
+$router->post('/admin/academico/evaluacion/nuevo/save', [\App\Controllers\Admin\EvaluationController::class, 'createSave']);
 $router->get('/admin/academico/evaluacion/ver', [\App\Controllers\Admin\EvaluationController::class, 'show']);
 $router->get('/admin/academico/evaluacion/borrador', [\App\Controllers\Admin\EvaluationController::class, 'cloneForm']);
 $router->post('/admin/academico/evaluacion/borrador/save', [\App\Controllers\Admin\EvaluationController::class, 'cloneSave']);

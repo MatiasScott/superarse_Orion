@@ -134,6 +134,33 @@ final class EvaluationRepository
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
 
+    /** Crea una identidad nueva y su primer borrador, en una sola transacción. */
+    public function createSchema(string $code,string $name,string $description,string $start,int $actor): int
+    {
+        $code=strtoupper(trim($code)); $name=trim($name); $description=trim($description);
+        if (!preg_match('/^[A-Z0-9_]{2,60}$/D',$code) || $name==='' || mb_strlen($name)>180 || mb_strlen($description)>2000 || $actor<=0
+            || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$start) || !checkdate((int)substr($start,5,2),(int)substr($start,8,2),(int)substr($start,0,4)) || $start<'1000-01-01') {
+            throw new \InvalidArgumentException('Código, nombre, descripción, fecha o usuario inválidos.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $state=(int)$this->db->query("SELECT id FROM estados_esquema_evaluacion WHERE codigo='BORRADOR' AND permite_edicion=1 AND es_publicado=0 AND activo=1 LIMIT 1")->fetchColumn();
+            if (!$state) throw new \RuntimeException('El catálogo BORRADOR no está configurado.');
+            $q=$this->db->prepare('INSERT INTO esquemas_evaluacion (codigo,nombre,descripcion,activo) VALUES (?,?,?,1)');
+            $q->execute([$code,$name,$description===''?null:$description]);
+            $schemaId=(int)$this->db->lastInsertId();
+            $q=$this->db->prepare('INSERT INTO esquema_evaluacion_versiones (esquema_evaluacion_id,estado_esquema_id,numero_version,nombre_version,descripcion_cambio,vigente_desde,creado_por_usuario_id) VALUES (?,?,1,?,?,?,?)');
+            $q->execute([$schemaId,$state,'Versión inicial','Creación de esquema independiente',$start,$actor]);
+            $id=(int)$this->db->lastInsertId();
+            $this->db->commit();
+            return $id;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($e instanceof \PDOException && (int)($e->errorInfo[1]??0)===1062) throw new \RuntimeException('El código del esquema ya existe. Utiliza otro código.');
+            throw $e;
+        }
+    }
+
     public function versions(): array
     {
         return $this->db->query(
