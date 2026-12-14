@@ -31,26 +31,31 @@ final class EvaluationController
     {
         AccessService::require('academico.oferta.gestionar');
         $repo=$this->repo();
-        View::render('admin/academico/evaluacion/batch', $repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null]);
+        View::render('admin/academico/evaluacion/batch', $repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null,'rules'=>$repo->rules(),'sections'=>$repo->sectionAssignments()]);
     }
 
     public function batchSave(Request $r): void
     {
         AccessService::require('academico.oferta.gestionar');
         if (!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
-        $repo=$this->repo();$data=$repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null];
+        $repo=$this->repo();$data=$repo->batchOptions()+['title'=>'Asignación masiva','versions'=>$repo->assignableVersions(),'rows'=>null,'rules'=>$repo->rules(),'sections'=>$repo->sectionAssignments()];
         try {
-            if($r->input('operacion')==='confirmar'){
+            $op=$r->input('operacion');
+            $actor=(int)(Session::get('auth_user')['id']??0);
+            if($op==='regla'){$repo->saveRule((string)$r->input('alcance'),(int)$r->input('objetivo'),(int)$r->input('esquema'),$actor,$r->input('activo')==='1');$data['rules']=$repo->rules();}
+            elseif($op==='tipo'){$repo->classifySubject((int)$r->input('asignatura'),(string)$r->input('tipo'),$actor);}
+            elseif($op==='confirmar'){
                 $plan=Session::get('eval_batch_plan');Session::set('eval_batch_plan',null);
                 $actor=(int)(Session::get('auth_user')['id']??0);
                 if(!$plan || $actor!==$plan['actor'] || !hash_equals($plan['token'],(string)$r->input('plan')) || time()>$plan['expires'])throw new \RuntimeException('Vista previa vencida. Genere otra.');
-                $fresh=$repo->batchPreview(...$plan['filters']);$eligible=[];foreach($fresh as $row)if($row['motivo']==='')$eligible[(int)$row['id']]=true;
-                $results=[];foreach($plan['ids'] as $id){try{if(!isset($eligible[$id]))throw new \RuntimeException('Ya no cumple las condiciones de la vista previa.');$repo->assignVersionToSection($id,$plan['filters'][3],$actor);$results[]=['id'=>$id,'resultado'=>'Asignada'];}catch(\RuntimeException|\InvalidArgumentException $e){$results[]=['id'=>$id,'resultado'=>$e instanceof \PDOException?'Error de base de datos; revisar registro.':$e->getMessage()];}}
+                $reason=$plan['reason']??'';if($reason!=='')$this->requireTics();
+                $fresh=$repo->batchPreview(...$plan['filters']);$eligible=[];foreach($fresh as $row)if($row['motivo']==='')$eligible[(int)$row['id']]=$row;
+                $results=[];foreach(array_intersect(array_keys($plan['ids']),array_map('intval',(array)$r->input('ids',[]))) as $id){try{if(!isset($eligible[$id]))throw new \RuntimeException('Ya no cumple las condiciones de la vista previa.');if($eligible[$id]['version']!==$plan['ids'][$id]['version'] || $eligible[$id]['origin']!==$plan['ids'][$id]['origin'])throw new \RuntimeException('Regla cambió; genere otra vista previa.');$repo->assignVersionToSection($id,$eligible[$id]['version'],$actor,$eligible[$id]['origin'],$reason);$results[]=['id'=>$id,'resultado'=>'Asignada'];}catch(\RuntimeException|\InvalidArgumentException $e){$results[]=['id'=>$id,'resultado'=>$e instanceof \PDOException?'Error de base de datos; revisar registro.':$e->getMessage()];}}
                 $data['results']=$results;
             }else{
                 Session::set('eval_batch_plan',null);$filters=[(int)$r->input('periodo'),(int)$r->input('carrera'),(int)$r->input('asignatura'),(int)$r->input('version')];
-                $data['rows']=$repo->batchPreview(...$filters);$data['selected']=$filters;$data['plan']=bin2hex(random_bytes(24));
-                Session::set('eval_batch_plan',['token'=>$data['plan'],'filters'=>$filters,'ids'=>array_map('intval',array_column(array_filter($data['rows'],static fn($x)=>$x['motivo']===''),'id')),'actor'=>(int)(Session::get('auth_user')['id']??0),'expires'=>time()+900]);
+                $reason=trim((string)$r->input('motivo'));if($reason!==''){$this->requireTics();if(mb_strlen($reason)<15 || mb_strlen($reason)>1000)throw new \InvalidArgumentException('Motivo: 15 a 1000 caracteres.');}$filters[]=$reason!=='';$data['rows']=$repo->batchPreview(...$filters);$data['selected']=$filters;$data['plan']=bin2hex(random_bytes(24));
+                Session::set('eval_batch_plan',['token'=>$data['plan'],'filters'=>$filters,'reason'=>$reason,'ids'=>array_column(array_filter($data['rows'],static fn($x)=>$x['motivo']===''),null,'id'),'actor'=>(int)(Session::get('auth_user')['id']??0),'expires'=>time()+900]);
             }
         }catch(\RuntimeException|\InvalidArgumentException $e){$data['error']=$e instanceof \PDOException?'Error de base de datos. No continúe sin revisar.':$e->getMessage();}
         View::render('admin/academico/evaluacion/batch',$data);

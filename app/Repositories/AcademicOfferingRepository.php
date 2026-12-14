@@ -32,7 +32,7 @@ final class AcademicOfferingRepository{
  public function sections(int $offer):array{$s=$this->db->prepare("SELECT x.*,a.codigo asignatura_codigo,a.nombre asignatura,n.nombre nivel,p.nombre paralelo,e.nombre estado,e.permite_matricula FROM secciones x JOIN malla_asignaturas ma ON ma.id=x.malla_asignatura_id JOIN asignaturas a ON a.id=ma.asignatura_id JOIN niveles_academicos n ON n.id=ma.nivel_academico_id LEFT JOIN paralelos p ON p.id=x.paralelo_id JOIN estados_seccion e ON e.id=x.estado_seccion_id WHERE x.oferta_academica_id=:o AND x.deleted_at IS NULL ORDER BY n.orden_nivel,a.nombre,x.codigo");$s->execute(['o'=>$offer]);return$s->fetchAll();}
  public function sectionStates():array{return $this->db->query("SELECT id,codigo,nombre,permite_matricula FROM estados_seccion WHERE activo=1 ORDER BY id")->fetchAll();}
  public function parallels():array{return $this->db->query("SELECT id,codigo,nombre FROM paralelos WHERE activo=1 ORDER BY id")->fetchAll();}
- public function saveSection(array $d):int{
+ public function saveSection(array $d,int $actor=0):int{
   $q=$this->db->prepare("SELECT COUNT(*) FROM ofertas_academicas o JOIN malla_asignaturas ma ON ma.malla_id=o.malla_id WHERE o.id=:o AND ma.id=:ma AND ma.activa=1");$q->execute(['o'=>$d['offer'],'ma'=>$d['subject']]);if(!(int)$q->fetchColumn())throw new RuntimeException('La asignatura no pertenece a la malla de esta oferta.');
   // Política institucional: un único paralelo A y cupos calculados en backend.
   $rule=$this->db->prepare("SELECT c.nombre carrera,n.orden_nivel nivel FROM ofertas_academicas o JOIN carreras c ON c.id=o.carrera_id JOIN malla_asignaturas ma ON ma.id=:ma AND ma.malla_id=o.malla_id JOIN niveles_academicos n ON n.id=ma.nivel_academico_id WHERE o.id=:o");
@@ -45,6 +45,11 @@ final class AcademicOfferingRepository{
   $career=strtolower(trim((string)$context['carrera']));
   $career=preg_replace('/[áàäâ]/u','a',$career);
   $d['capacity']=(str_contains($career,'topografia') && (int)$context['nivel']===1)?25:50;
-  $s=$this->db->prepare("INSERT INTO secciones(oferta_academica_id,malla_asignatura_id,paralelo_id,estado_seccion_id,codigo,nombre,cupo_maximo,permite_matricula,fecha_apertura,fecha_cierre,activo) VALUES(:o,:ma,:p,:e,:c,:n,:cu,:pm,:fa,:fc,1)");$s->execute(['o'=>$d['offer'],'ma'=>$d['subject'],'p'=>$d['parallel']?:null,'e'=>$d['state'],'c'=>$d['code'],'n'=>$d['name'],'cu'=>$d['capacity']?:null,'pm'=>$d['allow'],'fa'=>$d['open']?:null,'fc'=>$d['close']?:null]);return(int)$this->db->lastInsertId();
+  $this->db->beginTransaction();try{
+  $s=$this->db->prepare("INSERT INTO secciones(oferta_academica_id,malla_asignatura_id,paralelo_id,estado_seccion_id,codigo,nombre,cupo_maximo,permite_matricula,fecha_apertura,fecha_cierre,activo) VALUES(:o,:ma,:p,:e,:c,:n,:cu,:pm,:fa,:fc,1)");$s->execute(['o'=>$d['offer'],'ma'=>$d['subject'],'p'=>$d['parallel']?:null,'e'=>$d['state'],'c'=>$d['code'],'n'=>$d['name'],'cu'=>$d['capacity']?:null,'pm'=>$d['allow'],'fa'=>$d['open']?:null,'fc'=>$d['close']?:null]);$id=(int)$this->db->lastInsertId();
+  $eval=new EvaluationRepository($this->db);$resolved=$eval->resolveRule($id);
+  if($resolved && $resolved['version'] && $actor>0 && (!$d['open'] || strtotime($d['open'])>time()) && (!$d['close'] || strtotime($d['close'])>time()) && in_array((int)$d['state'],array_map('intval',$this->db->query("SELECT id FROM estados_seccion WHERE codigo IN ('BORRADOR','ABIERTA')")->fetchAll(PDO::FETCH_COLUMN)),true)){$eval->assignVersionToSection($id,$resolved['version'],$actor,$resolved['origin']);}
+  $this->db->commit();return $id;
+  }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
  }
 }

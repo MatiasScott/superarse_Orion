@@ -38,7 +38,7 @@ final class EvaluationRepository
     public function assignableVersions(): array
     {
         return $this->db->query(
-            "SELECT v.id, v.numero_version, e.nombre AS esquema_nombre, v.vigente_desde
+            "SELECT v.id, v.esquema_evaluacion_id, v.numero_version, e.nombre AS esquema_nombre, v.vigente_desde
              FROM esquema_evaluacion_versiones v
              JOIN esquemas_evaluacion e ON e.id=v.esquema_evaluacion_id
              JOIN estados_esquema_evaluacion st ON st.id=v.estado_esquema_id
@@ -51,12 +51,13 @@ final class EvaluationRepository
     }
 
     /** Asignación inicial única, atómica e inmutable. No sincroniza Moodle. */
-    public function assignVersionToSection(int $sectionId, int $versionId, int $actor): void
+    public function assignVersionToSection(int $sectionId, int $versionId, int $actor, string $origin = "Manual", string $reason = ""): void
     {
         if ($sectionId<=0 || $versionId<=0 || $actor<=0) {
             throw new \InvalidArgumentException('Sección, versión o usuario inválido.');
         }
-        $this->db->beginTransaction();
+        $ownTransaction=!$this->db->inTransaction();
+        if($ownTransaction)$this->db->beginTransaction();
         try {
             $q=$this->db->prepare(
                 'SELECT s.id,s.activo,s.deleted_at,s.fecha_apertura,s.fecha_cierre,es.codigo AS estado_codigo,o.activo AS oferta_activa '
@@ -70,7 +71,7 @@ final class EvaluationRepository
                 throw new \RuntimeException('La sección no está activa o disponible.');
             }
             if (!in_array($section['estado_codigo'],['BORRADOR','ABIERTA'],true) || ($section['fecha_cierre']!==null && strtotime((string)$section['fecha_cierre'])<=time())) throw new \RuntimeException('Estado o fecha de cierre no permite asignación inicial.');
-            if ($section['fecha_apertura']!==null && strtotime((string)$section['fecha_apertura'])<=time()) {
+            if ($reason === "" && $section['fecha_apertura']!==null && strtotime((string)$section['fecha_apertura'])<=time()) {
                 throw new \RuntimeException('La sección ya inició; su esquema debe revisarse antes de asignar.');
             }
             $this->assertNoEvidence($sectionId);
@@ -93,10 +94,12 @@ final class EvaluationRepository
                 .'(seccion_id,esquema_version_id,asignado_por_usuario_id,bloqueado,fecha_bloqueo,observacion) '
                 .'VALUES (?,?,?,1,NOW(),?)'
             );
-            $q->execute([$sectionId,$versionId,$actor,'Asignación inicial bloqueada para preservar el historial académico']);
-            $this->db->commit();
+            $q->execute([$sectionId,$versionId,$actor,'Asignación inicial: '.$origin]);
+            $q=$this->db->prepare('INSERT INTO evaluacion_asignacion_auditoria (seccion_id,version_id,usuario_id,origen,motivo) VALUES (?,?,?,?,?)');
+            $q->execute([$sectionId,$versionId,$actor,$origin,$reason]);
+            if($ownTransaction)$this->db->commit();
         } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($ownTransaction && $this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
     }
@@ -137,7 +140,7 @@ final class EvaluationRepository
                 'SELECT 1 FROM calificaciones_recursos cr JOIN recursos_evaluables r ON r.id=cr.recurso_id WHERE r.seccion_id=? LIMIT 1',
                 'SELECT 1 FROM resultados_parciales_estudiante rp JOIN matricula_asignaturas ma ON ma.id=rp.matricula_asignatura_id WHERE ma.seccion_id=? LIMIT 1',
                 'SELECT 1 FROM resultados_finales_asignatura rf JOIN matricula_asignaturas ma ON ma.id=rf.matricula_asignatura_id WHERE ma.seccion_id=? LIMIT 1',
-                'SELECT 1 FROM cierre_parcial_seccion WHERE seccion_id=? LIMIT 1',
+                'SELECT 1 FROM cierres_parciales_seccion WHERE seccion_id=? LIMIT 1',
             ];
             foreach($checks as $sql){$q=$this->db->prepare($sql);$q->execute([$sectionId]);if($q->fetchColumn())throw new \RuntimeException('Asignación bloqueada: existen recursos, vinculaciones, calificaciones, resultados o cierres académicos.');}
     }
@@ -151,19 +154,51 @@ final class EvaluationRepository
         ];
     }
 
-    public function batchPreview(int $period,int $career,int $subject,int $version): array
+    public function batchPreview(int $period,int $career,int $subject,int $version, bool $exception=false): array
     {
-        if ($period<=0 || $career<0 || $subject<0 || !in_array($version,array_map('intval',array_column($this->assignableVersions(),'id')),true)) throw new \InvalidArgumentException('Seleccione período y versión vigente.');
-        $sql="SELECT s.id,s.codigo,s.nombre,s.activo,s.fecha_apertura,s.fecha_cierre,es.codigo estado,o.activo oferta_activa,c.nombre carrera,a.nombre asignatura,see.id asignacion FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id JOIN malla_asignaturas ma ON ma.id=s.malla_asignatura_id JOIN asignaturas a ON a.id=ma.asignatura_id JOIN estados_seccion es ON es.id=s.estado_seccion_id JOIN periodos_academicos p ON p.id=o.periodo_academico_id LEFT JOIN seccion_esquema_evaluacion see ON see.seccion_id=s.id WHERE s.deleted_at IS NULL AND p.activo=1 AND p.deleted_at IS NULL AND o.periodo_academico_id=?";
+        if ($period<=0 || $career<0 || $subject<0 || ($version!==0 && !in_array($version,array_map('intval',array_column($this->assignableVersions(),'id')),true))) throw new \InvalidArgumentException('Seleccione período y versión vigente.');
+        $sql="SELECT s.id,o.carrera_id,a.id AS asignatura_id,s.codigo,s.nombre,s.activo,s.fecha_apertura,s.fecha_cierre,es.codigo estado,o.activo oferta_activa,c.nombre carrera,a.nombre asignatura,see.id asignacion FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id JOIN malla_asignaturas ma ON ma.id=s.malla_asignatura_id JOIN asignaturas a ON a.id=ma.asignatura_id JOIN estados_seccion es ON es.id=s.estado_seccion_id JOIN periodos_academicos p ON p.id=o.periodo_academico_id LEFT JOIN seccion_esquema_evaluacion see ON see.seccion_id=s.id WHERE s.deleted_at IS NULL AND p.activo=1 AND p.deleted_at IS NULL AND o.periodo_academico_id=?";
         $args=[$period]; if($career){$sql.=' AND o.carrera_id=?';$args[]=$career;} if($subject){$sql.=' AND a.id=?';$args[]=$subject;}
         $q=$this->db->prepare($sql.' ORDER BY c.nombre,a.nombre,s.id');$q->execute($args);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         foreach($rows as &$r){
             $r['motivo']='';
             if($r['asignacion']!==null)$r['motivo']='Ya asignada';
             elseif(!(int)$r['activo'] || !(int)$r['oferta_activa'] || !in_array($r['estado'],['BORRADOR','ABIERTA'],true))$r['motivo']='Estado no elegible';
-            elseif(($r['fecha_apertura']!==null && strtotime($r['fecha_apertura'])<=time()) || ($r['fecha_cierre']!==null && strtotime($r['fecha_cierre'])<=time()))$r['motivo']='Iniciada o cerrada';
+            elseif($r['fecha_cierre']!==null && strtotime($r['fecha_cierre'])<=time())$r['motivo']='Cerrada';
+            elseif(!$exception && $r['fecha_apertura']!==null && strtotime($r['fecha_apertura'])<=time())$r['motivo']='Iniciada';
             else {try{$this->assertNoEvidence((int)$r['id']);}catch(\PDOException $e){throw $e;}catch(\RuntimeException $e){$r['motivo']=$e->getMessage();}}
+            $resolved=$version ? ['version'=>$version,'origin'=>'Lote manual'] : $this->resolveRule((int)$r['id']);
+            $r['version']=$resolved['version']??0; $r['origin']=$resolved['origin']??'Sin regla';
+            if(!$r['motivo'] && !$r['version'])$r['motivo']='Sin regla o versión vigente';
         }unset($r);return $rows;
+    }
+
+    public function rules(): array
+    {
+        return $this->db->query("SELECT r.*,e.nombre esquema FROM evaluacion_reglas r JOIN esquemas_evaluacion e ON e.id=r.esquema_id ORDER BY r.alcance,r.objetivo_id")->fetchAll(PDO::FETCH_ASSOC);
+    }
+    public function saveRule(string $scope,int $target,int $schema,int $actor,bool $active): void
+    {
+        $tables=['CARRERA'=>'carreras','ASIGNATURA'=>'asignaturas','SECCION'=>'secciones'];
+        if($actor<=0 || !in_array($scope,['GLOBAL','CARRERA','ASIGNATURA','SECCION','PRACTICAS','VINCULACION'],true))throw new \InvalidArgumentException('Regla inválida.');
+        if(isset($tables[$scope])){$q=$this->db->prepare('SELECT id FROM '.$tables[$scope].' WHERE id=?');$q->execute([$target]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Objetivo inválido.');}else{$target=0;}
+        if(!in_array($schema,array_map('intval',array_column($this->assignableVersions(),'esquema_evaluacion_id')),true))throw new \InvalidArgumentException('Esquema sin versión vigente.');
+        $q=$this->db->prepare('INSERT INTO evaluacion_reglas (alcance,objetivo_id,esquema_id,activo,usuario_id) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE esquema_id=VALUES(esquema_id),activo=VALUES(activo),usuario_id=VALUES(usuario_id)');$q->execute([$scope,$target,$schema,(int)$active,$actor]);
+    }
+    public function classifySubject(int $subject,string $type,int $actor): void
+    {
+        if($actor<=0 || !in_array($type,['ORDINARIA','PRACTICAS','VINCULACION'],true))throw new \InvalidArgumentException('Tipo inválido.');
+        $q=$this->db->prepare('SELECT id FROM asignaturas WHERE id=?');$q->execute([$subject]);if(!$q->fetchColumn())throw new \InvalidArgumentException('Asignatura inválida.');
+        $q=$this->db->prepare('INSERT INTO evaluacion_tipo_asignatura (asignatura_id,tipo,usuario_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE tipo=VALUES(tipo),usuario_id=VALUES(usuario_id)');$q->execute([$subject,$type,$actor]);
+    }
+    public function resolveRule(int $section): ?array
+    {
+        $q=$this->db->prepare('SELECT o.carrera_id,ma.asignatura_id,t.tipo FROM secciones s JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN malla_asignaturas ma ON ma.id=s.malla_asignatura_id LEFT JOIN evaluacion_tipo_asignatura t ON t.asignatura_id=ma.asignatura_id WHERE s.id=? AND s.deleted_at IS NULL');$q->execute([$section]);$c=$q->fetch(PDO::FETCH_ASSOC);if(!$c)return null;
+        $rules=[];foreach($this->rules() as $r)if($r['activo'])$rules[$r['alcance'].':'.$r['objetivo_id']]=$r;
+        $keys=['SECCION:'.$section,'ASIGNATURA:'.$c['asignatura_id']];
+        if(in_array($c['tipo'],['PRACTICAS','VINCULACION'],true))$keys[]=$c['tipo'].':0';
+        if($c['tipo']==='ORDINARIA'){$keys[]='CARRERA:'.$c['carrera_id'];$keys[]='GLOBAL:0';}
+        foreach($keys as $key){if(!isset($rules[$key]))continue;$r=$rules[$key];foreach($this->assignableVersions() as $v)if((int)$v['esquema_evaluacion_id']===(int)$r['esquema_id'])return ['version'=>(int)$v['id'],'origin'=>'Regla '.$key];return ['version'=>0,'origin'=>'Regla '.$key];}return null;
     }
 
     /** Crea una identidad nueva y su primer borrador, en una sola transacción. */
