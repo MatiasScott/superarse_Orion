@@ -17,6 +17,14 @@ if ((int)$lock->fetchColumn()!==1) { echo "Otra sincronización en ejecución.\n
 $errors=0;
 $run=0; $details=[]; $sections=[];
 try {
+    if (!$test) {
+        $settings=$db->query("SELECT habilitado,intervalo_minutos FROM orion_moodle_grade_sync_settings WHERE id=1")->fetch(PDO::FETCH_ASSOC);
+        if (!$settings || !(int)$settings['habilitado']) { echo "Servicio deshabilitado desde Orion.\n"; exit(0); }
+        $interval=(int)$settings['intervalo_minutos'];
+        if (!in_array($interval,[1,5,10,15,30],true)) throw new RuntimeException('Intervalo inválido.');
+        $elapsed=$db->query("SELECT TIMESTAMPDIFF(SECOND,MAX(iniciado_at),UTC_TIMESTAMP()) FROM orion_moodle_grade_sync_runs WHERE modo='AUTOMATICO'")->fetchColumn();
+        if ($elapsed!==null && $elapsed!==false && (int)$elapsed<$interval*60) { echo "Próxima ejecución aún no corresponde.\n"; exit(0); }
+    }
     $q=$db->prepare("INSERT INTO orion_moodle_grade_sync_runs (modo,iniciado_at) VALUES (?,UTC_TIMESTAMP())");
     $q->execute([$test?'PRUEBA':'AUTOMATICO']);
     $run=(int)$db->lastInsertId();
