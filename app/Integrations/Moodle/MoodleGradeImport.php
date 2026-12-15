@@ -63,7 +63,7 @@ final class MoodleGradeImport
             if ($reconcile) {
                 $internal=$this->client->testAssignmentGrade();
                 if ((int)($internal['id']??0)!==84 || (float)($internal['grade']??-1)!==9.0 || (float)$note!==9.0 || !$old || (int)$old['id']!==126593 || (int)$old['estado_calificacion_id']!==6 || (int)$old['protegida_correccion_oficial']!==0 || (float)$old['nota_maxima']!==10.0) throw new RuntimeException('Conciliación de prueba incompatible.');
-                $q=$this->db->query("SELECT COUNT(*) FROM recurso_parametro_evaluacion rp JOIN parametros_evaluacion p ON p.id=rp.parametro_evaluacion_id JOIN cierres_parciales_seccion c ON c.seccion_id=rp.seccion_id AND c.parcial_evaluacion_id=p.parcial_evaluacion_id JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_parcial_id WHERE rp.recurso_id=15502 AND e.permite_cambios_ordinarios=0");
+                $q=$this->db->query("SELECT COUNT(*) FROM recurso_parametro_evaluacion rp JOIN parametros_evaluacion p ON p.id=rp.parametro_evaluacion_id JOIN cierres_parciales_seccion c ON c.seccion_id=rp.seccion_id AND c.parcial_id=p.parcial_id JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_id WHERE rp.recurso_id=15502 AND e.permite_cambios_ordinarios=0");
                 if ((int)$q->fetchColumn()>0) throw new RuntimeException('Parcial cerrado.');
                 $q=$this->db->query('SELECT finalgrade FROM calificacion_moodle_snapshots WHERE instancia_moodle_id=1 AND recurso_moodle_mapeo_id=1 AND usuario_moodle_mapeo_id=2 AND calificacion_recurso_id=126593 FOR UPDATE');
                 $snapshot=$q->fetchColumn();
