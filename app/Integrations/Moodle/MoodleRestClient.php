@@ -200,12 +200,34 @@ final class MoodleRestClient
         return $result;
     }
 
+    /** Escritura aislada de prueba; no habilita exportaciones generales. */
+    public function updateTestGrade(): void
+    {
+        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED'] ?? false, FILTER_VALIDATE_BOOL)) throw new RuntimeException('Sincronización Moodle deshabilitada.');
+        $verified=false;
+        foreach ($this->courses() as $c) {
+            if ((int)($c['id']??0)===316 && ($c['shortname']??'')==='ORION-TEST-NOTAS' && isset($c['visible']) && (int)$c['visible']===0) $verified=true;
+        }
+        if (!$verified) throw new RuntimeException('Curso de prueba no verificado.');
+        $response=$this->userGradeItems(316,620);
+        $valid=false;
+        foreach ($response['usergrades'] as $u) {
+            if ((int)$u['userid']!==620 || (int)$u['courseid']!==316) continue;
+            foreach ($u['gradeitems'] as $g) {
+                if ((int)$g['id']===7826 && (int)($g['cmid']??0)===16749 && ($g['itemmodule']??'')==='assign' && (int)$g['iteminstance']===3235 && isset($g['graderaw']) && (float)$g['graderaw']===8.0 && (float)$g['grademax']===10.0 && (float)$g['grademin']===0.0 && empty($g['locked']) && empty($g['gradeislocked']) && empty($g['gradeisoverridden']) && empty($g['gradeneedsupdate'])) $valid=true;
+            }
+        }
+        if (!$valid || !empty($response['warnings'])) throw new RuntimeException('Nota remota incompatible con la prueba.');
+        $status=$this->call('core_grades_update_grades', ['source'=>'orion','courseid'=>316,'component'=>'mod_assign','activityid'=>16749,'itemnumber'=>0,'grades'=>[['studentid'=>620,'grade'=>9.0]]]);
+        if ($status!==0) throw new RuntimeException('Moodle no confirmó la actualización; consultar nota antes de reintentar.');
+    }
+
     private function read(string $function): array
     {
         return $this->call($function, []);
     }
 
-    private function call(string $function, array $params): array
+    private function call(string $function, array $params): array|int
     {
         if (!function_exists('curl_init')) {
             throw new RuntimeException('La extensión PHP cURL no está habilitada.');
@@ -239,6 +261,7 @@ final class MoodleRestClient
                 throw new RuntimeException('Moodle respondió HTTP ' . $http . '.');
             }
             $data = json_decode($response, true);
+            if ($function === 'core_grades_update_grades' && is_int($data)) return $data;
             if (!is_array($data)) {
                 throw new RuntimeException('Moodle no devolvió JSON válido.');
             }
