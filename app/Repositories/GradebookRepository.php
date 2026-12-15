@@ -24,6 +24,18 @@ final class GradebookRepository
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function createPendingResources(int $section,int $actor): int
+    {
+        $count=0;
+        foreach($this->parameters($section) as $p) {
+            if(!$p['recurso_id']) {
+                $this->createResource($section,(int)$p['id'],(string)$p['nombre'],$actor);
+                $count++;
+            }
+        }
+        return $count;
+    }
+
     public function createResource(int $section,int $parameter,string $name,int $actor): int
     {
         $name=trim($name);
