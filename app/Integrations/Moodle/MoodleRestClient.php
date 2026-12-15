@@ -311,7 +311,7 @@ final class MoodleRestClient
         };
         $before=$read();
         if (!$write) return $before;
-        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura Moodle deshabilitada.');
+        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL) && !filter_var($_ENV['MOODLE_TEST_CORRECTIONS_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura Moodle deshabilitada.');
         if ((float)$before['assignment']['grade']!==$expected) throw new RuntimeException('La nota remota cambió.');
         $this->call('mod_assign_save_grade',['assignmentid'=>3235,'userid'=>620,'grade'=>$note,'attemptnumber'=>(int)$before['assignment']['attemptnumber'],'addattempt'=>0,'workflowstate'=>'','applytoall'=>0]);
         $after=$read();
