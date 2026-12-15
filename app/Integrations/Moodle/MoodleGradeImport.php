@@ -99,7 +99,7 @@ final class MoodleGradeImport
                 $q->execute([$map['recurso_mapeo'],$map['usuario_mapeo'],$id,$note,$g['feedback']??null,hash('sha256',json_encode($g,JSON_THROW_ON_ERROR))]);
             }
             $this->db->commit(); return $stats;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
