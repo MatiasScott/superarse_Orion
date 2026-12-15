@@ -96,10 +96,11 @@ final class GradebookRepository
     public function gradeRows(int $section): array
     {
         $q=$this->db->prepare("SELECT c.recurso_id,c.matricula_asignatura_id,c.nota_obtenida,c.nota_maxima,
-            e.codigo AS estado,c.protegida_correccion_oficial
+            e.codigo AS estado,o.codigo AS origen,c.protegida_correccion_oficial
             FROM calificaciones_recursos c JOIN recursos_evaluables r ON r.id=c.recurso_id
             JOIN matricula_asignaturas ma ON ma.id=c.matricula_asignatura_id
             JOIN estados_calificacion_recurso e ON e.id=c.estado_calificacion_id
+            JOIN origenes_calificacion o ON o.id=c.origen_calificacion_id
             WHERE r.seccion_id=? AND ma.seccion_id=?");
         $q->execute([$section,$section]);
         return $q->fetchAll(PDO::FETCH_ASSOC);
