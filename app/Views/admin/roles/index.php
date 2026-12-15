@@ -1,5 +1,6 @@
 <?php use App\Services\AccessService;$u=rtrim($_ENV['APP_URL']??'','/');?>
 <div class="page-head"><div><small>ADMINISTRACIÓN</small><h1>Roles</h1><p>Roles institucionales y permisos efectivos.</p></div><?php if(AccessService::can('admin.roles.crear')):?><a class="btn" style="color:#fff" href="<?=$u?>/admin/roles/form">+ Nuevo rol</a><?php endif;?></div>
+<?php if(!empty($roleNotice)):?><div role="alert" style="padding:14px;margin:12px 0;border:1px solid #d6b56a;border-radius:8px;background:#fff8e6;color:#654b13"><?=htmlspecialchars($roleNotice,ENT_QUOTES,'UTF-8')?></div><?php endif;?>
 <div class="table-card"><table><thead><tr><th>Rol</th><th>Código</th><th>Perfil</th><th>Permisos</th><th>Estado</th><th></th></tr></thead><tbody>
 <?php foreach($roles as $x):?><tr><td><strong><?=htmlspecialchars($x['nombre'])?></strong><small><?=htmlspecialchars($x['descripcion']??'')?></small></td><td><code><?=htmlspecialchars($x['codigo'])?></code></td><td><?=htmlspecialchars($x['perfil_nombre']??'Global')?></td><td><?=$x['codigo']==='SUPER_ADMIN'?'GLOBAL':(int)$x['permisos']?></td><td><span class="badge <?=$x['activo']?'ok':'off'?>"><?=$x['activo']?'Activo':'Inactivo'?></span></td><td>
 <?php if($x['codigo']!=='SUPER_ADMIN'&&AccessService::can('admin.roles.editar')):?><a href="<?=$u?>/admin/roles/form?id=<?=$x['id']?>">Editar</a><?php endif;?>
