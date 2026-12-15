@@ -81,6 +81,9 @@ final class MoodleGradeCorrection
                 $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET estado='CONFLICTO',actualizado_at=UTC_TIMESTAMP() WHERE id=?"); $q->execute([$id]); $this->db->commit();
                 throw new RuntimeException('Conflicto remoto; no se escribió ninguna nota.');
             }
+            if ($current===$before && $job['estado']==='VERIFICAR') {
+                throw new RuntimeException('Escritura anterior incierta. Se requiere revisión antes de reenviar.');
+            }
             if ($current===$before) {
                 // Persistir intención antes de cualquier escritura remota.
                 $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET estado='VERIFICAR',actualizado_at=UTC_TIMESTAMP() WHERE id=?"); $q->execute([$id]);
