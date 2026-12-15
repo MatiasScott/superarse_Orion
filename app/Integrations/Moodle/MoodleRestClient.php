@@ -222,12 +222,68 @@ final class MoodleRestClient
         if ($status!==0) throw new RuntimeException('Moodle no confirmó la actualización; consultar nota antes de reintentar.');
     }
 
+    /** Consulta interna de la tarea de prueba, sin escrituras. */
+    public function testAssignmentGrade(): array
+    {
+        $result=$this->call('mod_assign_get_grades',['assignmentids'=>[3235]]);
+        if (!empty($result['warnings'])) throw new RuntimeException('Advertencias al consultar tarea.');
+        $matches=[];
+        foreach ($result['assignments']??[] as $a) {
+            if ((int)$a['assignmentid']!==3235) continue;
+            foreach ($a['grades']??[] as $g) {
+                if ((int)$g['userid']===620) $matches[]=$g;
+            }
+        }
+        if (count($matches)!==1) throw new RuntimeException('Calificación interna no identificada de forma única.');
+        return $matches[0];
+    }
+
+    /** Repara exclusivamente la discrepancia conocida del curso oculto de prueba. */
+    public function repairTestAssignmentGrade(): array
+    {
+        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED'] ?? false, FILTER_VALIDATE_BOOL)) throw new RuntimeException('Sincronización Moodle deshabilitada.');
+        $verified=false;
+        foreach ($this->courses() as $c) {
+            if ((int)($c['id']??0)===316 && ($c['shortname']??'')==='ORION-TEST-NOTAS' && isset($c['visible']) && (int)$c['visible']===0) $verified=true;
+        }
+        if (!$verified) throw new RuntimeException('Curso de prueba no verificado.');
+        $config=$this->call('mod_assign_get_assignments',['courseids'=>[316]]);
+        $valid=false;
+        foreach ($config['courses']??[] as $c) {
+            if ((int)$c['id']!==316) continue;
+            foreach ($c['assignments']??[] as $a) {
+                if ((int)$a['id']===3235 && (int)$a['cmid']===16749 && (float)$a['grade']===10.0 && isset($a['teamsubmission'],$a['markingworkflow'],$a['markingallocation']) && empty($a['teamsubmission']) && empty($a['markingworkflow']) && empty($a['markingallocation'])) $valid=true;
+            }
+        }
+        if (!$valid || !empty($config['warnings'])) throw new RuntimeException('Configuración de tarea incompatible.');
+        $checkBook=function (): array {
+            $response=$this->userGradeItems(316,620);
+            if (!empty($response['warnings'])) throw new RuntimeException('Advertencias del libro.');
+            foreach ($response['usergrades'] as $u) {
+                if ((int)$u['userid']!==620 || (int)$u['courseid']!==316) continue;
+                foreach ($u['gradeitems'] as $g) {
+                    if ((int)$g['id']===7826 && (int)($g['cmid']??0)===16749 && ($g['itemmodule']??'')==='assign' && (int)$g['iteminstance']===3235 && isset($g['graderaw']) && (float)$g['graderaw']===9.0 && (float)$g['grademax']===10.0 && (float)$g['grademin']===0.0 && empty($g['locked']) && empty($g['gradeislocked']) && empty($g['gradeisoverridden']) && empty($g['gradeneedsupdate'])) return $g;
+                }
+            }
+            throw new RuntimeException('Libro de calificaciones incompatible con la reparación.');
+        };
+        $checkBook();
+        $before=$this->testAssignmentGrade();
+        if (!isset($before['grade'],$before['attemptnumber']) || !is_numeric($before['grade']) || !in_array((float)$before['grade'],[8.0,9.0],true)) throw new RuntimeException('Nota interna inesperada.');
+        if ((float)$before['grade']===8.0) {
+            $this->call('mod_assign_save_grade',['assignmentid'=>3235,'userid'=>620,'grade'=>9.0,'attemptnumber'=>(int)$before['attemptnumber'],'addattempt'=>0,'workflowstate'=>'','applytoall'=>0]);
+        }
+        $after=$this->testAssignmentGrade();
+        if (!isset($after['grade']) || (float)$after['grade']!==9.0) throw new RuntimeException('Nota interna no confirmada; no reintentar sin consultar.');
+        return ['assignment'=>$after,'gradebook'=>$checkBook()];
+    }
+
     private function read(string $function): array
     {
         return $this->call($function, []);
     }
 
-    private function call(string $function, array $params): array|int
+    private function call(string $function, array $params): array|int|null
     {
         if (!function_exists('curl_init')) {
             throw new RuntimeException('La extensión PHP cURL no está habilitada.');
@@ -261,6 +317,7 @@ final class MoodleRestClient
                 throw new RuntimeException('Moodle respondió HTTP ' . $http . '.');
             }
             $data = json_decode($response, true);
+            if ($function === 'mod_assign_save_grade' && $data === null && json_last_error() === JSON_ERROR_NONE) return null;
             if ($function === 'core_grades_update_grades' && is_int($data)) return $data;
             if (!is_array($data)) {
                 throw new RuntimeException('Moodle no devolvió JSON válido.');
