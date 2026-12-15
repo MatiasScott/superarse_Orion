@@ -76,8 +76,8 @@ final class MoodleIntegrationController
             $remoteUsername = trim((string)($remote['username'] ?? ''));
             if ($remoteUsername === '') Response::abort(409, 'Moodle no devolvió el username.');
             $admin = strcasecmp($remoteUsername, 'admin') === 0;
-            if ($admin && (string)$request->input('confirmacion_admin') !== 'CONFIRMAR_ADMIN') {
-                Response::abort(422, 'La cuenta administrativa requiere confirmación adicional.');
+            if ($admin) {
+                Response::abort(422, 'La cuenta administrativa no puede vincularse como identidad académica.');
             }
             $actor = (array)Session::get('auth_user', []);
             $actorId = (int)($actor['id'] ?? 0);
@@ -88,10 +88,10 @@ final class MoodleIntegrationController
                 $state = $db->query("SELECT id FROM estados_mapeo_moodle WHERE codigo='SINCRONIZADO' AND activo=1 LIMIT 1")->fetch(\PDO::FETCH_ASSOC);
                 if (!$instance || !$state) throw new \RuntimeException('Instancia o estado de mapeo Moodle no configurado.');
                 $instanceId = (int)$instance['id'];
-                $check = $db->prepare('SELECT usuario_id,moodle_user_id FROM usuario_moodle_mapeos WHERE instancia_moodle_id=? AND (usuario_id=? OR moodle_user_id=?) FOR UPDATE');
+                $check = $db->prepare('SELECT usuario_id,moodle_user_id FROM usuario_moodle_mapeos WHERE instancia_moodle_id=? AND ((usuario_id=? AND finalidad=\'ACADEMICA\') OR moodle_user_id=?) FOR UPDATE');
                 $check->execute([$instanceId, (int)$target['user_id'], $candidateId]);
                 if ($check->fetch()) throw new \RuntimeException('Ya existe una vinculación para el usuario Orion o la cuenta Moodle.');
-                $insert = $db->prepare('INSERT INTO usuario_moodle_mapeos (instancia_moodle_id,usuario_id,estado_mapeo_moodle_id,moodle_user_id,username_moodle,email_moodle,ultima_sincronizacion_at,suspendido,activo) VALUES (?,?,?,?,?,?,NOW(),0,1)');
+                $insert = $db->prepare('INSERT INTO usuario_moodle_mapeos (instancia_moodle_id,usuario_id,estado_mapeo_moodle_id,moodle_user_id,username_moodle,email_moodle,finalidad,ultima_sincronizacion_at,suspendido,activo) VALUES (?,?,?,?,?,?,\'ACADEMICA\',NOW(),0,1)');
                 $insert->execute([$instanceId,(int)$target['user_id'],(int)$state['id'],$candidateId,$remoteUsername,$email]);
                 $audit = $db->prepare('INSERT INTO historial_integracion_moodle (instancia_moodle_id,entidad,entidad_local_id,entidad_moodle_id,accion,ejecutado_por_usuario_id,detalle,datos_json) VALUES (?,?,?,?,?,?,?,?)');
                 $audit->execute([$instanceId,'USUARIO',(int)$target['user_id'],$candidateId,'VINCULAR_IDENTIDAD_EXISTENTE',$actorId,'Vinculación local aprobada por TIC; Moodle no fue modificado.',json_encode(['estudiante_id'=>$studentId,'seccion_id'=>$sectionId,'email'=>$email,'username_moodle'=>$remoteUsername,'cuenta_admin'=>$admin],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
