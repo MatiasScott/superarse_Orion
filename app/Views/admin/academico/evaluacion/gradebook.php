@@ -125,9 +125,18 @@ foreach($columns as $p) {
 <p>La solicitud no modifica todavía las notas en Moodle ni en Orion.</p>
 </form>
 <?php endif; ?>
-<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th></tr></thead><tbody>
+<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Acción</th></tr></thead><tbody>
 <?php foreach($corrections??[] as $c): ?>
-<tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td></tr>
+<tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td><td>
+<?php if(in_array($c['estado'],['PENDIENTE','VERIFICAR'],true)): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Procesar esta corrección en el curso oculto de prueba?');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="2257">
+<input type="hidden" name="process_correction" value="1">
+<input type="hidden" name="correction_id" value="<?=(int)$c['id']?>">
+<button class="btn btn-primary" type="submit">Procesar corrección</button>
+</form>
+<?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div></section>
 <?php endif; ?>
