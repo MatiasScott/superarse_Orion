@@ -15,7 +15,11 @@ $db=(new App\Core\Database(new App\Core\Config($_ENV)))->connection();
 $lock=$db->query("SELECT GET_LOCK(CONCAT('orion-grades-',SHA1(DATABASE())),0)");
 if ((int)$lock->fetchColumn()!==1) { echo "Otra sincronización en ejecución.\n"; exit(0); }
 $errors=0;
+$run=0; $details=[]; $sections=[];
 try {
+    $q=$db->prepare("INSERT INTO orion_moodle_grade_sync_runs (modo,iniciado_at) VALUES (?,UTC_TIMESTAMP())");
+    $q->execute([$test?'PRUEBA':'AUTOMATICO']);
+    $run=(int)$db->lastInsertId();
     $q=$db->prepare("SELECT id FROM usuarios WHERE id=?");
     $q->execute([$actor]);
     if (!$q->fetchColumn()) throw new RuntimeException('Actor inexistente.');
@@ -27,17 +31,27 @@ try {
     foreach ($sections as $section) {
         try {
             $stats=$service->importSection((int)$section,(int)$actor);
+            $details[]=['seccion'=>(int)$section,'resultado'=>$stats];
             echo json_encode(['fecha'=>gmdate(DATE_ATOM),'seccion'=>(int)$section,'resultado'=>$stats],JSON_THROW_ON_ERROR).PHP_EOL;
         } catch (Throwable $e) {
             $errors++;
+            $details[]=['seccion'=>(int)$section,'error'=>get_class($e)];
             fwrite(STDERR,json_encode(['fecha'=>gmdate(DATE_ATOM),'seccion'=>(int)$section,'error'=>'Importación fallida','tipo'=>get_class($e)],JSON_THROW_ON_ERROR).PHP_EOL);
         }
     }
     echo json_encode(['secciones'=>count($sections),'errores'=>$errors],JSON_THROW_ON_ERROR).PHP_EOL;
 } catch (Throwable $e) {
     $errors++;
+    $details[]=['error'=>get_class($e)];
     fwrite(STDERR,"Error de ejecución: ".get_class($e).PHP_EOL);
 } finally {
+    try {
+        if ($run) {
+            $q=$db->prepare("UPDATE orion_moodle_grade_sync_runs SET finalizado_at=UTC_TIMESTAMP(),estado=?,secciones=?,errores=?,detalle_json=? WHERE id=?");
+            $q->execute([$errors?'ERROR':'COMPLETADO',count($sections),$errors,json_encode($details,JSON_THROW_ON_ERROR),$run]);
+        }
+    } finally {
     $db->query("SELECT RELEASE_LOCK(CONCAT('orion-grades-',SHA1(DATABASE())))");
+    }
 }
 exit($errors?1:0);
