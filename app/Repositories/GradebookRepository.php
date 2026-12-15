@@ -80,4 +80,28 @@ final class GradebookRepository
             throw $e;
         }
     }
+
+    public function enrollmentRows(int $section): array
+    {
+        $q=$this->db->prepare("SELECT ma.id AS matricula_asignatura_id,m.numero_matricula,m.estudiante_carrera_id
+            FROM matricula_asignaturas ma JOIN matriculas m ON m.id=ma.matricula_id
+            JOIN estados_matricula em ON em.id=m.estado_matricula_id
+            JOIN estados_matricula_asignatura ema ON ema.id=ma.estado_matricula_asignatura_id
+            WHERE ma.seccion_id=? AND ma.activo=1 AND m.activo=1 AND em.permite_cursar=1
+            AND ema.codigo IN ('MATRICULADA','EN_CURSO') ORDER BY m.numero_matricula");
+        $q->execute([$section]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function gradeRows(int $section): array
+    {
+        $q=$this->db->prepare("SELECT c.recurso_id,c.matricula_asignatura_id,c.nota_obtenida,c.nota_maxima,
+            e.codigo AS estado,c.protegida_correccion_oficial
+            FROM calificaciones_recursos c JOIN recursos_evaluables r ON r.id=c.recurso_id
+            JOIN matricula_asignaturas ma ON ma.id=c.matricula_asignatura_id
+            JOIN estados_calificacion_recurso e ON e.id=c.estado_calificacion_id
+            WHERE r.seccion_id=? AND ma.seccion_id=?");
+        $q->execute([$section,$section]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
