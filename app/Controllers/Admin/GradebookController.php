@@ -30,7 +30,7 @@ final class GradebookController
         View::render('admin/academico/evaluacion/gradebook',[
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
-            'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
+            'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
         ]);
     }
     public function create(Request $r): never
@@ -40,6 +40,14 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('import_moodle')==='1') {
+                if(!$this->allowed('moodle.importar')) Response::abort(403,'No tienes permiso para importar calificaciones.');
+                $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
+                $service=new \App\Integrations\Moodle\MoodleGradeImport(Container::get(Database::class)->connection(),$client);
+                $stats=$service->importSection($id,(int)(Session::get('auth_user')['id']??0));
+                Session::set('gradebook_notice','Moodle: '.implode(' · ',array_map(static fn($k,$v)=>$k.': '.$v,array_keys($stats),array_values($stats))));
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('save_grades')==='1') {
                 $entries=json_decode((string)$r->input('entries'),true,512,JSON_THROW_ON_ERROR);
                 if(!is_array($entries) || !array_is_list($entries)) throw new \InvalidArgumentException('Formato inválido.');
@@ -56,7 +64,7 @@ final class GradebookController
             $this->repo()->createResource($id,(int)$r->input('parameter'),(string)$r->input('name'),(int)(Session::get('auth_user')['id']??0));
             Session::set('gradebook_notice','Recurso creado correctamente.');
         } catch (\RuntimeException|\InvalidArgumentException|\JsonException $e) {
-            Session::set('gradebook_notice',$e instanceof \PDOException?'Error de base de datos al crear recurso.':$e->getMessage());
+            Session::set('gradebook_notice',$e instanceof \PDOException?'Error de base de datos en la operación de calificaciones.':$e->getMessage());
         }
         Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
     }
