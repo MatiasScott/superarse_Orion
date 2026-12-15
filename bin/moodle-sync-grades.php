@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require dirname(__DIR__).'/vendor/autoload.php';
+Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
+
+$test=in_array('--test', $argv, true);
+if (!$test && !filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL)) {
+    fwrite(STDERR,"Sincronización deshabilitada.\n"); exit(0);
+}
+$actor=filter_var($_ENV['MOODLE_SYNC_ACTOR_ID']??($test?1:0),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+if (!$actor) { fwrite(STDERR,"Configure MOODLE_SYNC_ACTOR_ID.\n"); exit(1); }
+$db=(new App\Core\Database(new App\Core\Config($_ENV)))->connection();
+$lock=$db->query("SELECT GET_LOCK(CONCAT('orion-grades-',SHA1(DATABASE())),0)");
+if ((int)$lock->fetchColumn()!==1) { echo "Otra sincronización en ejecución.\n"; exit(0); }
+$errors=0;
+try {
+    $q=$db->prepare("SELECT id FROM usuarios WHERE id=?");
+    $q->execute([$actor]);
+    if (!$q->fetchColumn()) throw new RuntimeException('Actor inexistente.');
+    $sql="SELECT DISTINCT s.id FROM secciones s JOIN curso_moodle_mapeos cm ON cm.seccion_id=s.id AND cm.activo=1 AND cm.instancia_moodle_id=1 JOIN recurso_moodle_mapeos rm ON rm.curso_moodle_mapeo_id=cm.id AND rm.instancia_moodle_id=cm.instancia_moodle_id AND rm.activo=1 JOIN matricula_moodle_mapeos mm ON mm.curso_moodle_mapeo_id=cm.id AND mm.instancia_moodle_id=cm.instancia_moodle_id AND mm.activo=1 WHERE s.activo=1 AND s.deleted_at IS NULL AND (s.fecha_cierre IS NULL OR s.fecha_cierre>NOW())";
+    if ($test) $sql.=" AND s.id=2257 AND s.codigo='ORION-TEST-NOTAS' AND cm.moodle_course_id=316 AND cm.visible=0";
+    $sections=$db->query($sql." ORDER BY s.id")->fetchAll(PDO::FETCH_COLUMN);
+    $client=new App\Integrations\Moodle\MoodleRestClient($_ENV);
+    $service=new App\Integrations\Moodle\MoodleGradeImport($db,$client);
+    foreach ($sections as $section) {
+        try {
+            $stats=$service->importSection((int)$section,(int)$actor);
+            echo json_encode(['fecha'=>date(DATE_ATOM),'seccion'=>(int)$section,'resultado'=>$stats],JSON_THROW_ON_ERROR).PHP_EOL;
+        } catch (Throwable $e) {
+            $errors++;
+            fwrite(STDERR,json_encode(['fecha'=>date(DATE_ATOM),'seccion'=>(int)$section,'error'=>'Importación fallida','tipo'=>get_class($e)],JSON_THROW_ON_ERROR).PHP_EOL);
+        }
+    }
+    echo json_encode(['secciones'=>count($sections),'errores'=>$errors],JSON_THROW_ON_ERROR).PHP_EOL;
+} catch (Throwable $e) {
+    $errors++;
+    fwrite(STDERR,"Error de ejecución: ".get_class($e).PHP_EOL);
+} finally {
+    $db->query("SELECT RELEASE_LOCK(CONCAT('orion-grades-',SHA1(DATABASE())))");
+}
+exit($errors?1:0);
