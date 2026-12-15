@@ -497,3 +497,6 @@ $router->post(
 );
 
 // Orion v0.11.12 — solicitudes por cohorte académica
+
+$router->get('/admin/academico/evaluacion/recursos', [\App\Controllers\Admin\GradebookController::class, 'index']);
+$router->post('/admin/academico/evaluacion/recursos/crear', [\App\Controllers\Admin\GradebookController::class, 'create']);
