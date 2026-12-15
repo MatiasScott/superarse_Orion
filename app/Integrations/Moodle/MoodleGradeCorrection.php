@@ -133,7 +133,7 @@ final class MoodleGradeCorrection
         }
     }
 
-    public function acceptRemoteTest(int $id,int $actor,string $reason,MoodleRestClient $client): void
+    public function acceptRemoteTest(int $id,int $actor,string $reason,MoodleRestClient $client,?string $confirmed=null): void
     {
         $reason=trim($reason);
         if ($actor<1 || $reason==='' || mb_strlen($reason)>500) throw new RuntimeException('Indique un motivo válido.');
@@ -153,6 +153,7 @@ final class MoodleGradeCorrection
             $remote=$client->correctTestAssignment($before,(float)$job['nota_nueva'],false);
             $after=(float)$remote['assignment']['grade'];
             if (!is_finite($after) || $after<0 || $after>10) throw new RuntimeException('Nota remota inválida.');
+            if ($confirmed!==null && (!preg_match('/^(?:[0-9](?:\.[0-9]{1,4})?|10(?:\.0{1,4})?)$/D',$confirmed) || (float)$confirmed!==$after)) throw new RuntimeException('La nota Moodle no coincide con la confirmada. Revise la tarea.');
             $origin=$this->db->query("SELECT id FROM origenes_calificacion WHERE codigo='MOODLE' AND activo=1")->fetchColumn();
             if (!$origin) throw new RuntimeException('Origen Moodle ausente.');
             $q=$this->db->prepare("UPDATE calificaciones_recursos SET nota_obtenida=?,origen_calificacion_id=?,calificado_por_usuario_id=?,fecha_calificacion=NOW(),ultima_sincronizacion_at=NOW() WHERE id=126593");
