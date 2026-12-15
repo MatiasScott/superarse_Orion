@@ -51,6 +51,14 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('accept_remote')==='1') {
+                if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para resolver esta corrección.');
+                $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
+                $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
+                $service->acceptRemoteTest((int)$r->input('correction_id'),(int)Session::get('auth_user')['id'],(string)$r->input('resolution_reason'),$client,(string)$r->input('confirmed_grade'));
+                Session::set('gradebook_notice','Conflicto resuelto aceptando la nota Moodle.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('cancel_correction')==='1') {
                 if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para cancelar esta corrección.');
                 $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
