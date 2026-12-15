@@ -67,7 +67,7 @@ final class MoodleEnrollmentPreview
                   JOIN secciones s ON s.id=ma.seccion_id
                   LEFT JOIN usuarios u ON u.persona_id=e.persona_id AND u.activo=1 AND u.deleted_at IS NULL
                   LEFT JOIN cuentas_institucionales ci ON ci.id=(SELECT ci2.id FROM cuentas_institucionales ci2 WHERE ci2.usuario_id=u.id AND ci2.activo=1 AND ci2.deleted_at IS NULL ORDER BY ci2.id DESC LIMIT 1)
-                  LEFT JOIN usuario_moodle_mapeos um ON um.usuario_id=u.id AND um.activo=1
+                  LEFT JOIN usuario_moodle_mapeos um ON um.usuario_id=u.id AND um.activo=1 AND um.finalidad='ACADEMICA' AND um.instancia_moodle_id=(SELECT id FROM instancias_moodle WHERE codigo='MOODLE_SUPERARSE' AND activo=1 LIMIT 1)
                  WHERE ma.seccion_id IN ($marks) AND ma.activo=1 AND m.activo=1
                    AND s.activo=1 AND s.deleted_at IS NULL AND e.activo=1 AND e.deleted_at IS NULL
                    AND em.codigo IN ('CONFIRMADA','EN_CURSO')
