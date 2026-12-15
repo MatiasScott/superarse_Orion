@@ -52,6 +52,17 @@ final class MoodleGradeCorrection
 
     public function processTest(int $id,MoodleRestClient $client): void
     {
+        $lock="CONCAT('orion-grades-',SHA1(DATABASE()))";
+        if ((int)$this->db->query("SELECT GET_LOCK($lock,0)")->fetchColumn()!==1) throw new RuntimeException('Existe otra sincronización en ejecución.');
+        try {
+            $this->processLocked($id,$client);
+        } finally {
+            $this->db->query("SELECT RELEASE_LOCK($lock)");
+        }
+    }
+
+    private function processLocked(int $id,MoodleRestClient $client): void
+    {
         if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura deshabilitada.');
         $this->db->beginTransaction();
         try {
@@ -76,7 +87,7 @@ final class MoodleGradeCorrection
                 $this->db->commit();
                 // Esta primera ejecución es exclusivamente CLI y aislada.
                 $client->correctTestAssignment($before,$after,true);
-                $this->processTest($id,$client);
+                $this->processLocked($id,$client);
                 return;
             }
             $origin=$this->db->query("SELECT id FROM origenes_calificacion WHERE codigo='CORRECCION_SIGA' AND activo=1")->fetchColumn();
