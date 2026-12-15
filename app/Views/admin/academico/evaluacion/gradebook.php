@@ -122,12 +122,12 @@ foreach($columns as $p) {
 <label>Nueva nota <input type="number" name="note" min="0" max="10" step="0.0001" required></label>
 <label>Motivo <textarea name="reason" required maxlength="500"></textarea></label>
 <button type="submit" class="btn btn-primary">Registrar solicitud de corrección</button>
-<p>La solicitud no modifica todavía las notas en Moodle ni en Orion.</p>
+<p>Registrar una solicitud no cambia la nota. El procesamiento verifica Moodle y concilia Orion.</p>
 </form>
 <?php endif; ?>
-<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Acción</th></tr></thead><tbody>
+<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Intentos</th><th>Último intento UTC</th><th>Diagnóstico</th><th>Acción</th></tr></thead><tbody>
 <?php foreach($corrections??[] as $c): ?>
-<tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td><td>
+<tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td><td><?=(int)($c['intentos']??0)?></td><td><?=$h($c['ultimo_intento_at']??'—')?></td><td><?=$h($c['ultimo_error']??'—')?></td><td>
 <?php if(in_array($c['estado'],['PENDIENTE','VERIFICAR'],true)): ?>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Procesar esta corrección en el curso oculto de prueba?');">
 <input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
