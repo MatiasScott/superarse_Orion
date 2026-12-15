@@ -27,10 +27,10 @@ try {
     foreach ($sections as $section) {
         try {
             $stats=$service->importSection((int)$section,(int)$actor);
-            echo json_encode(['fecha'=>date(DATE_ATOM),'seccion'=>(int)$section,'resultado'=>$stats],JSON_THROW_ON_ERROR).PHP_EOL;
+            echo json_encode(['fecha'=>gmdate(DATE_ATOM),'seccion'=>(int)$section,'resultado'=>$stats],JSON_THROW_ON_ERROR).PHP_EOL;
         } catch (Throwable $e) {
             $errors++;
-            fwrite(STDERR,json_encode(['fecha'=>date(DATE_ATOM),'seccion'=>(int)$section,'error'=>'Importación fallida','tipo'=>get_class($e)],JSON_THROW_ON_ERROR).PHP_EOL);
+            fwrite(STDERR,json_encode(['fecha'=>gmdate(DATE_ATOM),'seccion'=>(int)$section,'error'=>'Importación fallida','tipo'=>get_class($e)],JSON_THROW_ON_ERROR).PHP_EOL);
         }
     }
     echo json_encode(['secciones'=>count($sections),'errores'=>$errors],JSON_THROW_ON_ERROR).PHP_EOL;
