@@ -109,7 +109,18 @@ final class GradebookRepository
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function saveGrades(int $section,array $entries,int $actor,string $reason): int
+    public function historyRows(int $section): array
+    {
+        $q=$this->db->prepare("SELECT c.recurso_id,c.matricula_asignatura_id,h.version_numero,h.nota_anterior,h.nota_nueva,h.nota_maxima,h.motivo,h.changed_at,h.cambiado_por_usuario_id,o.nombre AS origen,CONCAT_WS(' ',p.primer_apellido,p.segundo_apellido,p.primer_nombre,p.segundo_nombre) AS usuario
+            FROM historial_calificaciones_recursos h JOIN calificaciones_recursos c ON c.id=h.calificacion_recurso_id
+            JOIN recursos_evaluables r ON r.id=c.recurso_id JOIN matricula_asignaturas ma ON ma.id=c.matricula_asignatura_id
+            JOIN origenes_calificacion o ON o.id=h.origen_calificacion_id LEFT JOIN usuarios u ON u.id=h.cambiado_por_usuario_id LEFT JOIN personas p ON p.id=u.persona_id
+            WHERE r.seccion_id=? AND ma.seccion_id=? ORDER BY h.version_numero DESC");
+        $q->execute([$section,$section]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function saveGrades(int $section,array $entries,int $actor,string $reason, bool $canRegister=false, bool $canModify=false): int
     {
         if($section<=0 || $actor<=0 || count($entries)>2000 || mb_strlen($reason)>500)
             throw new InvalidArgumentException('Datos de calificación inválidos.');
@@ -134,6 +145,7 @@ final class GradebookRepository
                 $read->execute([$resource,$enrollment]); $old=$read->fetch(PDO::FETCH_ASSOC);
                 if($old && ($old['es_oficial'] || $old['protegida_correccion_oficial'] || $old['codigo']!=='REGISTRADA' || $old['origen']!=='ORION' || (float)$old['nota_maxima']!==10.0)) throw new RuntimeException('Calificación protegida o de otro origen.');
                 if($old && $old['nota_obtenida']!==null && (float)$old['nota_obtenida']===$note) continue;
+                if(($old && !$canModify) || (!$old && !$canRegister)) throw new RuntimeException('No tienes permiso para esta operación de calificación.');
                 if($old && trim($reason)==='') throw new InvalidArgumentException('Indique el motivo de modificación.');
                 if($old) {
                     $id=(int)$old['id'];
