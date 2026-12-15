@@ -55,7 +55,18 @@ final class MoodleGradeCorrection
         $lock="CONCAT('orion-grades-',SHA1(DATABASE()))";
         if ((int)$this->db->query("SELECT GET_LOCK($lock,0)")->fetchColumn()!==1) throw new RuntimeException('Existe otra sincronización en ejecución.');
         try {
-            $this->processLocked($id,$client);
+            $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET intentos=intentos+1,ultimo_intento_at=UTC_TIMESTAMP() WHERE id=? AND seccion_id=2257 AND calificacion_id=126593 AND estado IN ('PENDIENTE','VERIFICAR')");
+            $q->execute([$id]);
+            if (!$q->rowCount()) throw new RuntimeException('Solicitud no procesable.');
+            try {
+                $this->processLocked($id,$client);
+                $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET ultimo_error=NULL WHERE id=? AND estado='COMPLETADO'");
+                $q->execute([$id]);
+            } catch (\Throwable $e) {
+                $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET ultimo_error=? WHERE id=? AND seccion_id=2257 AND estado IN ('PENDIENTE','VERIFICAR','CONFLICTO')");
+                $q->execute([get_class($e).' (código '.(int)$e->getCode().')',$id]);
+                throw $e;
+            }
         } finally {
             $this->db->query("SELECT RELEASE_LOCK($lock)");
         }
