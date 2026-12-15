@@ -82,3 +82,15 @@ foreach($columns as $p) {
 </section>
 
 <?php if($canAudit): ?><dialog id="grade-audit-dialog" style="width:min(760px,90vw);max-height:85vh;border:1px solid #aab7c4;border-radius:12px;padding:24px"><h2>Historial de calificación</h2><div id="grade-audit-content"></div><button type="button" class="btn btn-primary" id="grade-audit-close">Cerrar</button></dialog><script>(()=>{const d=document.getElementById('grade-audit-dialog');const mode=document.getElementById('audit-mode');mode.checked=false;const toggle=()=>document.querySelectorAll('.grade-history').forEach(b=>b.hidden=!mode.checked);mode.addEventListener('change',toggle);toggle();document.querySelectorAll('.grade-history').forEach(b=>b.addEventListener('click',()=>{document.getElementById('grade-audit-content').replaceChildren(document.getElementById(b.dataset.history).content.cloneNode(true));d.showModal();}));document.getElementById('grade-audit-close').addEventListener('click',()=>d.close());})();</script><?php endif; ?>
+
+<?php if($canImport??false): ?>
+<section class="card" style="margin-top:1rem">
+<h2>Monitor de sincronización Moodle</h2>
+<p>Últimas 10 ejecuciones del servicio centralizado. Fechas en UTC.</p>
+<div class="table-scroll"><table><thead><tr><th>Ejecución</th><th>Modo</th><th>Inicio</th><th>Fin</th><th>Estado</th><th>Secciones</th><th>Errores</th></tr></thead><tbody>
+<?php foreach($syncRuns??[] as $run): ?>
+<tr><td><?=(int)$run['id']?></td><td><?=$h($run['modo'])?></td><td><?=$h($run['iniciado_at'])?></td><td><?=$h($run['finalizado_at']??'Pendiente')?></td><td><?=$h($run['estado'])?></td><td><?=(int)$run['secciones']?></td><td><?=(int)$run['errores']?></td></tr>
+<?php endforeach; ?>
+<?php if(empty($syncRuns)): ?><tr><td colspan="7">No hay ejecuciones registradas.</td></tr><?php endif; ?>
+</tbody></table></div></section>
+<?php endif; ?>
