@@ -51,6 +51,14 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('process_correction')==='1') {
+                if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para procesar esta corrección.');
+                $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
+                $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
+                $service->processTest((int)$r->input('correction_id'),$client);
+                Session::set('gradebook_notice','Corrección Moodle completada y conciliada.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('request_correction')==='1') {
                 if(!$this->allowed('moodle.exportar')) Response::abort(403,'Sin permiso para corregir notas Moodle.');
                 $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
