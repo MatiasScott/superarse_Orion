@@ -105,3 +105,29 @@ foreach($columns as $p) {
 <?php if(empty($syncRuns)): ?><tr><td colspan="7">No hay ejecuciones registradas.</td></tr><?php endif; ?>
 </tbody></table></div></section>
 <?php endif; ?>
+
+<?php if($canCorrect??false): ?>
+<section class="card" style="margin-top:1rem">
+<h2>Corrección Moodle · prueba aislada</h2>
+<?php $testGrade=$gradeMap[16785][15502]??null; ?>
+<?php if($testGrade && $testGrade['nota_obtenida']!==null && !$testGrade['protegida_correccion_oficial'] && in_array($testGrade['origen'],['MOODLE','CORRECCION_SIGA'],true) && $testGrade['estado']==='REGISTRADA'): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="2257">
+<input type="hidden" name="request_correction" value="1">
+<input type="hidden" name="resource" value="15502">
+<input type="hidden" name="enrollment" value="16785">
+<input type="hidden" name="expected" value="<?=$h($testGrade['nota_obtenida'])?>">
+<p>Nota actual: <strong><?=$h($testGrade['nota_obtenida'])?></strong>. Recurso #15502, matrícula de asignatura #16785.</p>
+<label>Nueva nota <input type="number" name="note" min="0" max="10" step="0.0001" required></label>
+<label>Motivo <textarea name="reason" required maxlength="500"></textarea></label>
+<button type="submit" class="btn btn-primary">Registrar solicitud de corrección</button>
+<p>La solicitud no modifica todavía las notas en Moodle ni en Orion.</p>
+</form>
+<?php endif; ?>
+<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th></tr></thead><tbody>
+<?php foreach($corrections??[] as $c): ?>
+<tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div></section>
+<?php endif; ?>
