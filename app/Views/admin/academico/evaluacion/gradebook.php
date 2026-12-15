@@ -86,6 +86,17 @@ foreach($columns as $p) {
 <?php if($canImport??false): ?>
 <section class="card" style="margin-top:1rem">
 <h2>Monitor de sincronización Moodle</h2>
+<?php if($canConfigure??false): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="<?=(int)$sectionId?>">
+<input type="hidden" name="save_sync_settings" value="1">
+<label><input type="checkbox" name="habilitado" value="1" <?=!empty($syncSettings['habilitado'])?'checked':''?>> Habilitar sincronización automática</label>
+<label>Frecuencia <select name="intervalo"><?php foreach([1,5,10,15,30] as $n): ?><option value="<?=$n?>" <?=$n===(int)($syncSettings['intervalo_minutos']??5)?'selected':''?>><?=$n?> minutos</option><?php endforeach; ?></select></label>
+<button class="btn btn-primary" type="submit">Guardar configuración</button>
+<p>Configuración global. Requiere ejecutor periódico en el VPS y habilitación de integración.</p>
+</form>
+<?php endif; ?>
 <p>Últimas 10 ejecuciones del servicio centralizado. Fechas en UTC.</p>
 <div class="table-scroll"><table><thead><tr><th>Ejecución</th><th>Modo</th><th>Inicio</th><th>Fin</th><th>Estado</th><th>Secciones</th><th>Errores</th></tr></thead><tbody>
 <?php foreach($syncRuns??[] as $run): ?>
