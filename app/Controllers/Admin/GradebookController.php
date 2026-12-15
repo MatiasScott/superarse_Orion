@@ -28,12 +28,13 @@ final class GradebookController
         if(!$this->allowed('ver')) Response::abort(403,'No tienes permiso para consultar calificaciones.');
         $id=(int)$r->input('id');
         if($id<=0) Response::abort(404,'Sección inválida.');
-        $runs=[];
+        $runs=[]; $syncSettings=[];
         if($this->allowed('moodle.importar')) {
+            $syncSettings=Container::get(Database::class)->connection()->query("SELECT habilitado,intervalo_minutos FROM orion_moodle_grade_sync_settings WHERE id=1")->fetch(\PDO::FETCH_ASSOC)?:[];
             $runs=Container::get(Database::class)->connection()->query("SELECT id,modo,iniciado_at,finalizado_at,estado,secciones,errores FROM orion_moodle_grade_sync_runs ORDER BY id DESC LIMIT 10")->fetchAll(\PDO::FETCH_ASSOC);
         }
         View::render('admin/academico/evaluacion/gradebook',[ 
-            'syncRuns'=>$runs,
+            'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
@@ -46,6 +47,15 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('save_sync_settings')==='1') {
+                if(!$this->allowed('moodle.importar') || !$this->allowed('moodle.exportar')) Response::abort(403,'Sin autorización para configurar.');
+                $interval=(string)$r->input('intervalo');
+                if(!in_array($interval,['1','5','10','15','30'],true)) throw new \InvalidArgumentException('Intervalo inválido.');
+                $q=Container::get(Database::class)->connection()->prepare("UPDATE orion_moodle_grade_sync_settings SET habilitado=?,intervalo_minutos=?,actualizado_por_usuario_id=?,actualizado_at=UTC_TIMESTAMP() WHERE id=1");
+                $q->execute([$r->input('habilitado')==='1'?1:0,(int)$interval,(int)Session::get('auth_user')['id']]);
+                Session::set('gradebook_notice','Configuración guardada.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('import_moodle')==='1') {
                 if(!$this->allowed('moodle.importar')) Response::abort(403,'No tienes permiso para importar calificaciones.');
                 $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
