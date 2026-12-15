@@ -304,6 +304,20 @@ final class MoodleRestClient
         return $this->correctAssignment($map['course'],$map['activity'],$map['cmid'],$map['item'],$map['userid'],0.0,0.0,false);
     }
 
+    public function writeMappedTestAssignment(array $map,float $expected,float $note): array
+    {
+        foreach (['course'=>316,'activity'=>3235,'cmid'=>16749,'item'=>7826,'userid'=>620,'seccion_id'=>2257] as $key=>$value) {
+            if (($map[$key]??null)!==$value) throw new RuntimeException('Escritura fuera del escenario aislado.');
+        }
+        if (($map['module']??'')!=='assign') throw new RuntimeException('Actividad incompatible.');
+        $verified=false;
+        foreach ($this->courses() as $c) {
+            if ((int)($c['id']??0)===$map['course'] && ($c['shortname']??'')==='ORION-TEST-NOTAS' && isset($c['visible']) && (int)$c['visible']===0) $verified=true;
+        }
+        if (!$verified) throw new RuntimeException('Curso de prueba no verificado.');
+        return $this->correctAssignment($map['course'],$map['activity'],$map['cmid'],$map['item'],$map['userid'],$expected,$note,true);
+    }
+
     private function correctAssignment(int $course,int $assignment,int $cmid,int $item,int $user,float $expected,float $note,bool $write): array
     {
         if (!is_finite($note) || $note<0 || $note>10) throw new RuntimeException('Nota inválida.');
