@@ -26,6 +26,11 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('generate_all')==='1') {
+                $count=$this->repo()->createPendingResources($id,(int)(Session::get('auth_user')['id']??0));
+                Session::set('gradebook_notice',"Recursos creados: ".$count);
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             $this->repo()->createResource($id,(int)$r->input('parameter'),(string)$r->input('name'),(int)(Session::get('auth_user')['id']??0));
             Session::set('gradebook_notice','Recurso creado correctamente.');
         } catch (\RuntimeException|\InvalidArgumentException $e) {
