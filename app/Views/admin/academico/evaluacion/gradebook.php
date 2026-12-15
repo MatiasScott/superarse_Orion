@@ -146,7 +146,17 @@ foreach($columns as $p) {
 <label>Motivo de cancelación <input name="cancel_reason" required maxlength="500"></label>
 <button type="submit" class="btn">Cancelar solicitud</button>
 </form>
-<?php elseif($c['estado']==='CANCELADO'): ?>
+<?php elseif($c['estado']==='CONFLICTO'): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Aceptar la nota actual de Moodle y descartar la corrección solicitada?');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="2257">
+<input type="hidden" name="accept_remote" value="1">
+<input type="hidden" name="correction_id" value="<?=(int)$c['id']?>">
+<label>Nota verificada en Moodle <input type="number" name="confirmed_grade" min="0" max="10" step="0.0001" required></label>
+<label>Motivo de resolución <input name="resolution_reason" required maxlength="500"></label>
+<button type="submit" class="btn">Aceptar nota Moodle</button>
+</form>
+<?php elseif(in_array($c['estado'],['CANCELADO','RESUELTO_MOODLE'],true)): ?>
 <small><?=$h($c['motivo_resolucion']??'')?> · Usuario #<?=(int)($c['resuelto_por']??0)?> · <?=$h($c['resuelto_at']??'')?> UTC</small>
 <?php endif; ?></td></tr>
 <?php endforeach; ?>
