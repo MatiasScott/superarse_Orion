@@ -30,17 +30,21 @@ final class IdentityAdminController
         $repo=$this->repo();$id?$repo->updateUser($id,$d,$this->actor()):$repo->createUser($d,$this->actor());Response::redirect('/admin/usuarios');
     }
 
-    public function roles(Request $r):void{AccessService::require('admin.roles.ver');View::render('admin/roles/index',['title'=>'Roles','roles'=>$this->repo()->roles()]);}
+    private function protectedRole():never{
+        Session::set('role_notice','El rol SUPER_ADMIN está protegido y no se puede editar.');
+        Response::redirect('/admin/roles');
+    }
+    public function roles(Request $r):void{AccessService::require('admin.roles.ver');$notice=Session::get('role_notice','');Session::set('role_notice','');View::render('admin/roles/index',['title'=>'Roles','roles'=>$this->repo()->roles(),'roleNotice'=>$notice]);}
     public function roleForm(Request $r):void{
         $id=(int)$r->input('id',0);AccessService::require($id?'admin.roles.editar':'admin.roles.crear');$repo=$this->repo();
-        if($id && ($repo->role($id)['codigo']??'')==='SUPER_ADMIN') Response::abort(403,'El rol SUPER_ADMIN está protegido y no se puede editar.');
+        if($id && ($repo->role($id)['codigo']??'')==='SUPER_ADMIN') $this->protectedRole();
         View::render('admin/roles/form',['title'=>$id?'Editar rol':'Nuevo rol','role'=>$id?$repo->role($id):null,'profiles'=>$repo->profiles()]);
     }
     public function roleSave(Request $r):never{
         $this->csrf($r);$id=(int)$r->input('id',0);AccessService::require($id?'admin.roles.editar':'admin.roles.crear');
         $d=['perfil_id'=>(int)$r->input('perfil_id',0),'codigo'=>trim((string)$r->input('codigo')),'nombre'=>trim((string)$r->input('nombre')),'descripcion'=>trim((string)$r->input('descripcion')),'activo'=>$r->input('activo')];
         if($d['nombre']===''||(!$id&&$d['codigo']===''))Response::abort(422,'Código y nombre son obligatorios.');
-        $repo=$this->repo();if($id && ($repo->role($id)['codigo']??'')==='SUPER_ADMIN') Response::abort(403,'El rol SUPER_ADMIN está protegido y no se puede editar.');$id?$repo->updateRole($id,$d):$repo->createRole($d);Response::redirect('/admin/roles');
+        $repo=$this->repo();if($id && ($repo->role($id)['codigo']??'')==='SUPER_ADMIN') $this->protectedRole();$id?$repo->updateRole($id,$d):$repo->createRole($d);Response::redirect('/admin/roles');
     }
     public function permissions(Request $r):void{AccessService::require('admin.permisos.ver');View::render('admin/permisos/index',['title'=>'Permisos','permissions'=>$this->repo()->permissions()]);}
     public function rolePermissions(Request $r):void{
