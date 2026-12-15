@@ -225,13 +225,18 @@ final class MoodleRestClient
     /** Consulta interna de la tarea de prueba, sin escrituras. */
     public function testAssignmentGrade(): array
     {
-        $result=$this->call('mod_assign_get_grades',['assignmentids'=>[3235]]);
+        return $this->assignmentGrade(3235,620);
+    }
+
+    private function assignmentGrade(int $assignment,int $user): array
+    {
+        $result=$this->call('mod_assign_get_grades',['assignmentids'=>[$assignment]]);
         if (!empty($result['warnings'])) throw new RuntimeException('Advertencias al consultar tarea.');
         $matches=[];
         foreach ($result['assignments']??[] as $a) {
-            if ((int)$a['assignmentid']!==3235) continue;
+            if ((int)$a['assignmentid']!==$assignment) continue;
             foreach ($a['grades']??[] as $g) {
-                if ((int)$g['userid']===620) $matches[]=$g;
+                if ((int)$g['userid']===$user) $matches[]=$g;
             }
         }
         if (count($matches)!==1) throw new RuntimeException('Calificación interna no identificada de forma única.');
@@ -281,31 +286,36 @@ final class MoodleRestClient
 
     public function correctTestAssignment(float $expected,float $note,bool $write): array
     {
-        if (!is_finite($note) || $note<0 || $note>10) throw new RuntimeException('Nota inválida.');
         $verified=false;
         foreach ($this->courses() as $c) {
             if ((int)($c['id']??0)===316 && ($c['shortname']??'')==='ORION-TEST-NOTAS' && isset($c['visible']) && (int)$c['visible']===0) $verified=true;
         }
         if (!$verified) throw new RuntimeException('Curso de prueba no verificado.');
-        $config=$this->call('mod_assign_get_assignments',['courseids'=>[316]]);
+        return $this->correctAssignment(316,3235,16749,7826,620,$expected,$note,$write);
+    }
+
+    private function correctAssignment(int $course,int $assignment,int $cmid,int $item,int $user,float $expected,float $note,bool $write): array
+    {
+        if (!is_finite($note) || $note<0 || $note>10) throw new RuntimeException('Nota inválida.');
+        $config=$this->call('mod_assign_get_assignments',['courseids'=>[$course]]);
         $valid=false;
         foreach ($config['courses']??[] as $c) {
-            if ((int)$c['id']!==316) continue;
+            if ((int)$c['id']!==$course) continue;
             foreach ($c['assignments']??[] as $a) {
-                if ((int)$a['id']===3235 && (int)$a['cmid']===16749 && (float)$a['grade']===10.0 && isset($a['teamsubmission'],$a['markingworkflow'],$a['markingallocation']) && !$a['teamsubmission'] && !$a['markingworkflow'] && !$a['markingallocation']) $valid=true;
+                if ((int)$a['id']===$assignment && (int)$a['cmid']===$cmid && (float)$a['grade']===10.0 && isset($a['teamsubmission'],$a['markingworkflow'],$a['markingallocation']) && !$a['teamsubmission'] && !$a['markingworkflow'] && !$a['markingallocation']) $valid=true;
             }
         }
         if (!$valid || !empty($config['warnings'])) throw new RuntimeException('Tarea incompatible.');
-        $read=function(): array {
-            $response=$this->userGradeItems(316,620);
+        $read=function() use ($course,$assignment,$cmid,$item,$user): array {
+            $response=$this->userGradeItems($course,$user);
             $matches=[];
             foreach ($response['usergrades'] as $u) {
-                if ((int)$u['userid']!==620 || (int)$u['courseid']!==316) continue;
+                if ((int)$u['userid']!==$user || (int)$u['courseid']!==$course) continue;
                 foreach ($u['gradeitems'] as $g) {
-                    if ((int)$g['id']===7826 && (int)($g['cmid']??0)===16749 && ($g['itemmodule']??'')==='assign' && (int)$g['iteminstance']===3235 && isset($g['graderaw']) && is_numeric($g['graderaw']) && (float)$g['grademax']===10.0 && (float)$g['grademin']===0.0 && empty($g['locked']) && empty($g['gradeislocked']) && empty($g['gradeisoverridden']) && empty($g['gradeneedsupdate'])) $matches[]=$g;
+                    if ((int)$g['id']===$item && (int)($g['cmid']??0)===$cmid && ($g['itemmodule']??'')==='assign' && (int)$g['iteminstance']===$assignment && isset($g['graderaw']) && is_numeric($g['graderaw']) && (float)$g['grademax']===10.0 && (float)$g['grademin']===0.0 && empty($g['locked']) && empty($g['gradeislocked']) && empty($g['gradeisoverridden']) && empty($g['gradeneedsupdate'])) $matches[]=$g;
                 }
             }
-            $internal=$this->testAssignmentGrade();
+            $internal=$this->assignmentGrade($assignment,$user);
             if (count($matches)!==1 || !empty($response['warnings']) || !isset($internal['grade'],$internal['attemptnumber']) || (float)$internal['grade']!==(float)$matches[0]['graderaw']) throw new RuntimeException('Nota remota no conciliada.');
             return ['assignment'=>$internal,'gradebook'=>$matches[0]];
         };
@@ -313,7 +323,7 @@ final class MoodleRestClient
         if (!$write) return $before;
         if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL) && !filter_var($_ENV['MOODLE_TEST_CORRECTIONS_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura Moodle deshabilitada.');
         if ((float)$before['assignment']['grade']!==$expected) throw new RuntimeException('La nota remota cambió.');
-        $this->call('mod_assign_save_grade',['assignmentid'=>3235,'userid'=>620,'grade'=>$note,'attemptnumber'=>(int)$before['assignment']['attemptnumber'],'addattempt'=>0,'workflowstate'=>'','applytoall'=>0]);
+        $this->call('mod_assign_save_grade',['assignmentid'=>$assignment,'userid'=>$user,'grade'=>$note,'attemptnumber'=>(int)$before['assignment']['attemptnumber'],'addattempt'=>0,'workflowstate'=>'','applytoall'=>0]);
         $after=$read();
         if ((float)$after['assignment']['grade']!==$note) throw new RuntimeException('Corrección no confirmada.');
         return $after;
