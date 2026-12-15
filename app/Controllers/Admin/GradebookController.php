@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+namespace App\Controllers\Admin;
+use App\Core\{Container,Csrf,Database,Request,Response,Session,View};
+use App\Repositories\GradebookRepository;
+use App\Services\AccessService;
+
+final class GradebookController
+{
+    private function repo(): GradebookRepository
+    {
+        return new GradebookRepository(Container::get(Database::class)->connection());
+    }
+    public function index(Request $r): void
+    {
+        AccessService::require('academico.oferta.gestionar');
+        $id=(int)$r->input('id');
+        if($id<=0) Response::abort(404,'Sección inválida.');
+        View::render('admin/academico/evaluacion/gradebook',[
+            'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id)
+        ]);
+    }
+    public function create(Request $r): never
+    {
+        AccessService::require('academico.oferta.gestionar');
+        if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
+        $id=(int)$r->input('id');
+        try {
+            $this->repo()->createResource($id,(int)$r->input('parameter'),(string)$r->input('name'),(int)(Session::get('auth_user')['id']??0));
+            Session::set('gradebook_notice','Recurso creado correctamente.');
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            Session::set('gradebook_notice',$e instanceof \PDOException?'Error de base de datos al crear recurso.':$e->getMessage());
+        }
+        Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+    }
+}
