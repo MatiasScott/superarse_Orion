@@ -27,7 +27,12 @@ final class GradebookController
         if(!$this->allowed('ver')) Response::abort(403,'No tienes permiso para consultar calificaciones.');
         $id=(int)$r->input('id');
         if($id<=0) Response::abort(404,'Sección inválida.');
-        View::render('admin/academico/evaluacion/gradebook',[
+        $runs=[];
+        if($this->allowed('moodle.importar')) {
+            $runs=Container::get(Database::class)->connection()->query("SELECT id,modo,iniciado_at,finalizado_at,estado,secciones,errores FROM orion_moodle_grade_sync_runs ORDER BY id DESC LIMIT 10")->fetchAll(\PDO::FETCH_ASSOC);
+        }
+        View::render('admin/academico/evaluacion/gradebook',[ 
+            'syncRuns'=>$runs,
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
