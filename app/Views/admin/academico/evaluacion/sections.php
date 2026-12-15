@@ -15,7 +15,7 @@ $canAssign=!$assigned && (int)$section['activo']===1 && !$started && count($vers
 ?>
 <tr><td><?=$h($section['periodo'])?></td><td><strong><?=$h($section['codigo'])?></strong> · <?=$h($section['nombre'])?><br><small><?=$h($section['asignatura'])?></small></td><td><?=$h($section['estado_seccion'])?></td>
 <td><?php if($assigned): ?><strong><?=$h($section['esquema_nombre'])?> · v<?=$h($section['numero_version'])?></strong><br><small>Asignado: <?=$h($section['fecha_asignacion'])?> · Bloqueado</small><?php else: ?>Sin asignar<?php endif; ?></td>
-<td><?php if($canAssign): ?><form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/secciones/asignar" onsubmit="return confirm('¿Asignar y bloquear esta versión para la sección? No se podrá cambiar desde esta pantalla.');">
+<td><?php if($assigned && \App\Services\AccessService::can('academico.oferta.gestionar')): ?><a class="btn" href="<?=$h($u)?>/admin/academico/evaluacion/recursos?id=<?=(int)$section['id']?>">Recursos evaluables</a><?php endif; ?><?php if($canAssign): ?><form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/secciones/asignar" onsubmit="return confirm('¿Asignar y bloquear esta versión para la sección? No se podrá cambiar desde esta pantalla.');">
 <input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="seccion_id" value="<?=(int)$section['id']?>">
 <select name="esquema_version_id" required aria-label="Versión de evaluación">
 <option value="">Seleccionar versión</option><?php foreach($versions as $v): ?><option value="<?=(int)$v['id']?>"><?=$h($v['esquema_nombre'])?> · v<?=$h($v['numero_version'])?></option><?php endforeach; ?>
