@@ -63,7 +63,7 @@ final class MoodleGradeCorrection
 
     private function processLocked(int $id,MoodleRestClient $client): void
     {
-        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura deshabilitada.');
+        if (!filter_var($_ENV['MOODLE_SYNC_ENABLED']??false,FILTER_VALIDATE_BOOL) && !filter_var($_ENV['MOODLE_TEST_CORRECTIONS_ENABLED']??false,FILTER_VALIDATE_BOOL)) throw new RuntimeException('Escritura deshabilitada.');
         $this->db->beginTransaction();
         try {
             $q=$this->db->query("SELECT id FROM secciones WHERE id=2257 AND codigo='ORION-TEST-NOTAS' AND activo=1 AND deleted_at IS NULL AND (fecha_cierre IS NULL OR fecha_cierre>NOW()) FOR UPDATE");
