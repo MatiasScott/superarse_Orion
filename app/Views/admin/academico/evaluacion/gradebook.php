@@ -29,6 +29,14 @@ $notice=\App\Core\Session::get('gradebook_notice');
 
 <section class="card" style="margin-top:1rem">
 <h2>Matriz de calificaciones</h2>
+<?php if($canImport??false): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Importar las notas Moodle de esta sección? Las discrepancias protegidas se omitirán.');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="<?=(int)$sectionId?>">
+<input type="hidden" name="import_moodle" value="1">
+<button class="btn btn-primary" type="submit">Sincronizar desde Moodle</button>
+</form>
+<?php endif; ?>
 <style>.grade-history[hidden]{display:none!important}.grade-history{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:3px;margin:2px 0 0 4px;vertical-align:middle;border:0;border-radius:5px;background:transparent;color:#0b365e;cursor:pointer}.grade-history:hover,.grade-history:focus-visible{background:#e1eaf4;outline:2px solid #7896b4}</style>
 <?php if($canAudit): ?><label><input type="checkbox" id="audit-mode"> Modo auditoría</label><?php endif; ?>
 <p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas. La nota final del parcial se calcula con las notas guardadas cuando todos sus parámetros están completos; es un resultado provisional, no un cierre oficial.</p>
@@ -52,7 +60,7 @@ foreach($parameters as $p) $groups[$p['parcial']][]=$p;
 <th style="min-width:110px">Nota final del parcial</th></tr></thead><tbody>
 <?php foreach($enrollments as $student): ?><tr><td><strong><?=$h($student['estudiante'])?></strong><div style="font-size:.78rem;color:#64748b;overflow-wrap:anywhere"><?=$h($student['numero_matricula'])?></div></td>
 <?php foreach($columns as $p): $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
-<td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && ($g['estado']!=='REGISTRADA' || $g['origen']!=='ORION' || $g['protegida_correccion_oficial'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> (protegida)<?php elseif(($g && !$canModify)||(!$g && !$canRegister)): ?><?=$h($g['nota_obtenida']??'Pendiente')?><?php else: ?><input type="number" min="0" max="10" step="0.0001" style="width:85px;padding:8px" aria-label="<?=$h($p['nombre'].' '.$student['numero_matricula'])?>" data-resource="<?=(int)$p['recurso_id']?>" data-enrollment="<?=(int)$student['matricula_asignatura_id']?>" value="<?=$h($g['nota_obtenida']??'')?>"><?php endif; ?>
+<td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && ($g['estado']!=='REGISTRADA' || $g['origen']!=='ORION' || $g['protegida_correccion_oficial'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> <small>(<?=$h($g['protegida_correccion_oficial']?'Protección oficial':$g['origen'])?>)</small><?php elseif(($g && !$canModify)||(!$g && !$canRegister)): ?><?=$h($g['nota_obtenida']??'Pendiente')?><?php else: ?><input type="number" min="0" max="10" step="0.0001" style="width:85px;padding:8px" aria-label="<?=$h($p['nombre'].' '.$student['numero_matricula'])?>" data-resource="<?=(int)$p['recurso_id']?>" data-enrollment="<?=(int)$student['matricula_asignatura_id']?>" value="<?=$h($g['nota_obtenida']??'')?>"><?php endif; ?>
 <?php if($canAudit && $g): ?><button type="button" hidden class="grade-history" title="Para ver el historial dar clic" aria-label="Para ver el historial dar clic" data-history="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button><template id="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><h3><?=$h($student['estudiante'])?> · <?=$h($p['nombre'])?></h3><?php foreach($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']]??[] as $item): ?><article style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($item['changed_at'])?></strong><p>Usuario: <?=$h(trim($item['usuario'])?:($item['cambiado_por_usuario_id']?'Usuario #'.$item['cambiado_por_usuario_id']:'No identificado'))?></p><p>Nota anterior: <?=$h($item['nota_anterior']??'Sin nota')?> → Nota nueva: <?=$h($item['nota_nueva']??'Sin nota')?></p><p>Origen: <?=$h($item['origen'])?> · Motivo: <?=$h($item['motivo'])?></p></article><?php endforeach; ?><?php if(empty($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']])): ?><p>No hay historial registrado.</p><?php endif; ?></template><?php endif; ?></td>
 <?php endforeach; ?>
 <?php
