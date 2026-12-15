@@ -33,8 +33,12 @@ final class GradebookController
             $syncSettings=Container::get(Database::class)->connection()->query("SELECT habilitado,intervalo_minutos FROM orion_moodle_grade_sync_settings WHERE id=1")->fetch(\PDO::FETCH_ASSOC)?:[];
             $runs=Container::get(Database::class)->connection()->query("SELECT id,modo,iniciado_at,finalizado_at,estado,secciones,errores FROM orion_moodle_grade_sync_runs ORDER BY id DESC LIMIT 10")->fetchAll(\PDO::FETCH_ASSOC);
         }
+        $corrections=[];
+        if($id===2257 && $this->allowed('moodle.exportar')) {
+            $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
+        }
         View::render('admin/academico/evaluacion/gradebook',[ 
-            'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
+            'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
@@ -47,6 +51,13 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('request_correction')==='1') {
+                if(!$this->allowed('moodle.exportar')) Response::abort(403,'Sin permiso para corregir notas Moodle.');
+                $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
+                $requestId=$service->request($id,(int)$r->input('resource'),(int)$r->input('enrollment'),(int)Session::get('auth_user')['id'],(string)$r->input('expected'),(string)$r->input('note'),(string)$r->input('reason'));
+                Session::set('gradebook_notice','Solicitud #'.$requestId.' registrada. Pendiente de procesamiento Moodle.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('save_sync_settings')==='1') {
                 if(!$this->allowed('moodle.importar') || !$this->allowed('moodle.exportar')) Response::abort(403,'Sin autorización para configurar.');
                 $interval=(string)$r->input('intervalo');
