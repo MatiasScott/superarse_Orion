@@ -77,6 +77,11 @@ final class MoodleGradeImport
                 $q=$this->db->prepare("SELECT * FROM calificacion_moodle_snapshots WHERE instancia_moodle_id=1 AND recurso_moodle_mapeo_id=? AND usuario_moodle_mapeo_id=? FOR UPDATE");
                 $q->execute([$map['recurso_mapeo'],$map['usuario_mapeo']]); $snap=$q->fetch(PDO::FETCH_ASSOC);
                 if ($old && ($old['es_oficial'] || $old['protegida_correccion_oficial'] || $old['estado']!=='REGISTRADA' || !in_array($old['origen'],['MOODLE','CORRECCION_SIGA'],true) || (float)$old['nota_maxima']!==10.0 || $old['nota_obtenida']===null || !$snap || (int)$snap['calificacion_recurso_id']!==(int)$old['id'] || $snap['finalgrade']===null || (float)$snap['finalgrade']!==(float)$old['nota_obtenida'])) { $stats['conflictos']++; continue; }
+                if ($old) {
+                    $pending=$this->db->prepare("SELECT id FROM orion_moodle_grade_corrections WHERE pendiente_id=? FOR UPDATE");
+                    $pending->execute([$old['id']]);
+                    if ($pending->fetchColumn()) { $stats['omitidas']++; continue; }
+                }
                 if (!$old && $snap) { $stats['conflictos']++; continue; }
                 $changed=!$old || (float)$old['nota_obtenida']!==(float)$note;
                 if ($changed && $old && $old['origen']==='CORRECCION_SIGA') { $stats['conflictos']++; continue; }
