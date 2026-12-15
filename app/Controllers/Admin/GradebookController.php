@@ -17,7 +17,8 @@ final class GradebookController
         $id=(int)$r->input('id');
         if($id<=0) Response::abort(404,'Sección inválida.');
         View::render('admin/academico/evaluacion/gradebook',[
-            'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id)
+            'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
+            'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id)
         ]);
     }
     public function create(Request $r): never
