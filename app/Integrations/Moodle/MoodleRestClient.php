@@ -182,6 +182,24 @@ final class MoodleRestClient
         ]);
     }
 
+    /** Consulta actividades del curso sin modificar Moodle. */
+    public function courseContents(int $courseId): array
+    {
+        if ($courseId < 1) throw new RuntimeException('ID de curso inválido.');
+        return $this->call('core_course_get_contents', ['courseid'=>$courseId]);
+    }
+
+    /** Consulta el libro de calificaciones de un único estudiante. */
+    public function userGradeItems(int $courseId, int $userId): array
+    {
+        if ($courseId < 1 || $userId < 1) throw new RuntimeException('Curso o usuario inválido.');
+        $result = $this->call('gradereport_user_get_grade_items', ['courseid'=>$courseId, 'userid'=>$userId]);
+        if (!isset($result['usergrades']) || !is_array($result['usergrades'])) {
+            throw new RuntimeException('Respuesta inesperada del libro de calificaciones.');
+        }
+        return $result;
+    }
+
     private function read(string $function): array
     {
         return $this->call($function, []);
