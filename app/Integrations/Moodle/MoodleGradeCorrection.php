@@ -117,4 +117,19 @@ final class MoodleGradeCorrection
             throw $e;
         }
     }
+
+    public function cancelPending(int $id,int $actor,string $reason): void
+    {
+        $reason=trim($reason);
+        if ($actor<1 || $reason==='' || mb_strlen($reason)>500) throw new RuntimeException('Indique un motivo de cancelación válido.');
+        $lock="CONCAT('orion-grades-',SHA1(DATABASE()))";
+        if ((int)$this->db->query("SELECT GET_LOCK($lock,0)")->fetchColumn()!==1) throw new RuntimeException('Existe otra sincronización en ejecución.');
+        try {
+            $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET estado='CANCELADO',resuelto_por=?,motivo_resolucion=?,resuelto_at=UTC_TIMESTAMP(),actualizado_at=UTC_TIMESTAMP() WHERE id=? AND seccion_id=2257 AND calificacion_id=126593 AND estado='PENDIENTE'");
+            $q->execute([$actor,$reason,$id]);
+            if ($q->rowCount()!==1) throw new RuntimeException('Solo se permite cancelar solicitudes pendientes sin escritura iniciada.');
+        } finally {
+            $this->db->query("SELECT RELEASE_LOCK($lock)");
+        }
+    }
 }
