@@ -136,6 +136,18 @@ foreach($columns as $p) {
 <input type="hidden" name="correction_id" value="<?=(int)$c['id']?>">
 <button class="btn btn-primary" type="submit">Procesar corrección</button>
 </form>
+<?php endif; ?>
+<?php if($c['estado']==='PENDIENTE'): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Cancelar esta solicitud sin modificar la nota?');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
+<input type="hidden" name="id" value="2257">
+<input type="hidden" name="cancel_correction" value="1">
+<input type="hidden" name="correction_id" value="<?=(int)$c['id']?>">
+<label>Motivo de cancelación <input name="cancel_reason" required maxlength="500"></label>
+<button type="submit" class="btn">Cancelar solicitud</button>
+</form>
+<?php elseif($c['estado']==='CANCELADO'): ?>
+<small><?=$h($c['motivo_resolucion']??'')?> · Usuario #<?=(int)($c['resuelto_por']??0)?> · <?=$h($c['resuelto_at']??'')?> UTC</small>
 <?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div></section>
