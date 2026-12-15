@@ -10,7 +10,7 @@ final class MoodleGradeImport
 {
     public function __construct(private PDO $db, private MoodleRestClient $client) {}
 
-    public function importTest(int $actor): string
+    public function importTest(int $actor, bool $reconcile = false): string
     {
         if ($actor !== 1) throw new RuntimeException('Actor de prueba inválido.');
         $this->db->beginTransaction();
@@ -60,6 +60,22 @@ final class MoodleGradeImport
             $q=$this->db->prepare('SELECT * FROM calificaciones_recursos WHERE recurso_id=? AND matricula_asignatura_id=16785 FOR UPDATE');
             $q->execute([$map['recurso']]);
             $old=$q->fetch(PDO::FETCH_ASSOC);
+            if ($reconcile) {
+                $internal=$this->client->testAssignmentGrade();
+                if ((int)($internal['id']??0)!==84 || (float)($internal['grade']??-1)!==9.0 || (float)$note!==9.0 || !$old || (int)$old['id']!==126593 || (int)$old['estado_calificacion_id']!==6 || (int)$old['protegida_correccion_oficial']!==0 || (float)$old['nota_maxima']!==10.0) throw new RuntimeException('Conciliación de prueba incompatible.');
+                $q=$this->db->query("SELECT COUNT(*) FROM recurso_parametro_evaluacion rp JOIN parametros_evaluacion p ON p.id=rp.parametro_evaluacion_id JOIN cierres_parciales_seccion c ON c.seccion_id=rp.seccion_id AND c.parcial_evaluacion_id=p.parcial_evaluacion_id JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_parcial_id WHERE rp.recurso_id=15502 AND e.permite_cambios_ordinarios=0");
+                if ((int)$q->fetchColumn()>0) throw new RuntimeException('Parcial cerrado.');
+                $q=$this->db->query('SELECT finalgrade FROM calificacion_moodle_snapshots WHERE instancia_moodle_id=1 AND recurso_moodle_mapeo_id=1 AND usuario_moodle_mapeo_id=2 AND calificacion_recurso_id=126593 FOR UPDATE');
+                $snapshot=$q->fetchColumn();
+                if ((int)$old['origen_calificacion_id']===1 && (float)$old['nota_obtenida']===8.0 && (float)$snapshot===8.0) {
+                    $q=$this->db->prepare('UPDATE calificaciones_recursos SET nota_obtenida=9,origen_calificacion_id=2,calificado_por_usuario_id=?,fecha_calificacion=NOW(),ultima_sincronizacion_at=NOW() WHERE id=126593');
+                    $q->execute([$actor]);
+                    $q=$this->db->prepare('INSERT INTO historial_calificaciones_recursos (calificacion_recurso_id,version_numero,nota_anterior,nota_nueva,nota_maxima,origen_calificacion_id,motivo,cambiado_por_usuario_id) VALUES (126593,2,8,9,10,2,?,?)');
+                    $q->execute(['Corrección de prueba Orion verificada en tarea y libro Moodle',$actor]);
+                } elseif ((int)$old['origen_calificacion_id']!==2 || (float)$old['nota_obtenida']!==9.0 || (float)$snapshot!==9.0) throw new RuntimeException('Estado local inesperado.');
+                $old['nota_obtenida']=9;
+                $old['origen_calificacion_id']=1; // Solo para la validación común; no cambia el origen persistido.
+            }
             // Primera prueba: nunca sobrescribir una nota existente diferente.
             if ($old && ((int)$old['origen_calificacion_id']!==1 || (int)$old['estado_calificacion_id']!==6 || (int)$old['protegida_correccion_oficial']!==0 || $old['nota_obtenida']===null || (float)$old['nota_obtenida']!==(float)$note || (float)$old['nota_maxima']!==10.0)) throw new RuntimeException('Nota existente incompatible; no se sobrescribe.');
             if (!$old) {
@@ -76,7 +92,7 @@ final class MoodleGradeImport
             $q=$this->db->prepare('INSERT INTO calificacion_moodle_snapshots (instancia_moodle_id,recurso_moodle_mapeo_id,usuario_moodle_mapeo_id,calificacion_recurso_id,finalgrade,grademax,feedback,hash_payload) VALUES (1,?,?,?,?,10,?,?) ON DUPLICATE KEY UPDATE calificacion_recurso_id=VALUES(calificacion_recurso_id),finalgrade=VALUES(finalgrade),grademax=VALUES(grademax),feedback=VALUES(feedback),hash_payload=VALUES(hash_payload),recibido_at=NOW()');
             $q->execute([$map['recurso_mapeo'],$map['usuario_mapeo'],$id,$note,$item['feedback']??null,hash('sha256',json_encode($item,JSON_THROW_ON_ERROR))]);
             $this->db->commit();
-            return ($old?'Sin cambios: ':'Importada: ').$note.' (ID '.$id.')';
+            return ($reconcile?'Conciliada: ':($old?'Sin cambios: ':'Importada: ')).$note.' (ID '.$id.')';
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
