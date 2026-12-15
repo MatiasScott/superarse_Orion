@@ -11,29 +11,43 @@ final class GradebookController
     {
         return new GradebookRepository(Container::get(Database::class)->connection());
     }
+    private function allowed(string $action): bool
+    {
+        $uid=(int)(Session::get('auth_user')['id']??0);
+        $profile=(int)(Session::get('active_profile')['id']??0);
+        if(!$uid || !$profile) return false;
+        $db=Container::get(Database::class)->connection();
+        $q=$db->prepare("SELECT 1 FROM usuario_roles ur JOIN roles r ON r.id=ur.rol_id JOIN rol_permisos rp ON rp.rol_id=r.id AND rp.permitido=1 JOIN permisos p ON p.id=rp.permiso_id AND p.activo=1 WHERE ur.usuario_id=? AND ur.activo=1 AND r.activo=1 AND r.deleted_at IS NULL AND (ur.fecha_fin IS NULL OR ur.fecha_fin>NOW()) AND (r.perfil_id IS NULL OR r.perfil_id=?) AND p.codigo=? LIMIT 1");
+        $q->execute([$uid,$profile,'academico.calificaciones.'.$action]);
+        return (bool)$q->fetchColumn();
+    }
     public function index(Request $r): void
     {
-        AccessService::require('academico.oferta.gestionar');
+        AccessService::requireAuth();
+        if(!$this->allowed('ver')) Response::abort(403,'No tienes permiso para consultar calificaciones.');
         $id=(int)$r->input('id');
         if($id<=0) Response::abort(404,'Sección inválida.');
         View::render('admin/academico/evaluacion/gradebook',[
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
-            'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id)
+            'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
+            'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
         ]);
     }
     public function create(Request $r): never
     {
-        AccessService::require('academico.oferta.gestionar');
+        AccessService::requireAuth();
+        if(!$this->allowed('ver')) Response::abort(403,'No tienes permiso para consultar calificaciones.');
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
             if($r->input('save_grades')==='1') {
                 $entries=json_decode((string)$r->input('entries'),true,512,JSON_THROW_ON_ERROR);
                 if(!is_array($entries) || !array_is_list($entries)) throw new \InvalidArgumentException('Formato inválido.');
-                $count=$this->repo()->saveGrades($id,$entries,(int)(Session::get('auth_user')['id']??0),(string)$r->input('reason',''));
+                $count=$this->repo()->saveGrades($id,$entries,(int)(Session::get('auth_user')['id']??0),(string)$r->input('reason',''),$this->allowed('registrar'),$this->allowed('modificar'));
                 Session::set('gradebook_notice','Calificaciones guardadas: '.$count);
                 Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
             }
+            if(!$this->allowed('recursos')) throw new \RuntimeException('No tienes permiso para administrar recursos.');
             if($r->input('generate_all')==='1') {
                 $count=$this->repo()->createPendingResources($id,(int)(Session::get('auth_user')['id']??0));
                 Session::set('gradebook_notice',"Recursos creados: ".$count);
