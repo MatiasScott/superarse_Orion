@@ -294,6 +294,16 @@ final class MoodleRestClient
         return $this->correctAssignment(316,3235,16749,7826,620,$expected,$note,$write);
     }
 
+    /** Consulta una tarea identificada por el mapeo académico, sin escritura remota. */
+    public function readMappedAssignment(array $map): array
+    {
+        if (($map['module']??'')!=='assign') throw new RuntimeException('Actividad incompatible.');
+        foreach (['course','activity','cmid','item','userid'] as $key) {
+            if (!isset($map[$key]) || !is_int($map[$key]) || $map[$key]<1) throw new RuntimeException('Mapeo Moodle inválido.');
+        }
+        return $this->correctAssignment($map['course'],$map['activity'],$map['cmid'],$map['item'],$map['userid'],0.0,0.0,false);
+    }
+
     private function correctAssignment(int $course,int $assignment,int $cmid,int $item,int $user,float $expected,float $note,bool $write): array
     {
         if (!is_finite($note) || $note<0 || $note>10) throw new RuntimeException('Nota inválida.');
