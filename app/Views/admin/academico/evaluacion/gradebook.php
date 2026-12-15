@@ -26,3 +26,26 @@ $notice=\App\Core\Session::get('gradebook_notice');
 </td></tr><?php endforeach; ?>
 <?php if(!$parameters): ?><tr><td colspan="4">No hay parámetros activos asignados a esta sección.</td></tr><?php endif; ?>
 </tbody></table></div></section>
+
+<section class="card" style="margin-top:1rem">
+<h2>Matriz de calificaciones</h2>
+<p>Consulta de notas existentes. El registro todavía no está habilitado.</p>
+<?php
+$gradeMap=[];
+foreach($grades as $g) $gradeMap[$g['matricula_asignatura_id']][$g['recurso_id']]=$g;
+$groups=[];
+foreach($parameters as $p) $groups[$p['parcial']][]=$p;
+?>
+<?php if(!$enrollments): ?><p>No existen matrículas habilitadas para cursar esta sección.</p><?php endif; ?>
+<?php foreach($groups as $partial=>$columns): ?>
+<h3><?=$h($partial)?></h3>
+<div style="overflow-x:auto"><table><thead><tr><th>Matrícula</th>
+<?php foreach($columns as $p): ?><th style="min-width:130px"><?=$h($p['nombre'])?> (<?=$h($p['ponderacion_parcial'])?>%)</th><?php endforeach; ?>
+</tr></thead><tbody>
+<?php foreach($enrollments as $student): ?><tr><td><?=$h($student['numero_matricula'])?></td>
+<?php foreach($columns as $p): $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
+<td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && $g['nota_obtenida']!==null): ?><?=$h($g['nota_obtenida'])?> / <?=$h($g['nota_maxima'])?><?php else: ?>Pendiente<?php endif; ?></td>
+<?php endforeach; ?></tr><?php endforeach; ?>
+</tbody></table></div>
+<?php endforeach; ?>
+</section>
