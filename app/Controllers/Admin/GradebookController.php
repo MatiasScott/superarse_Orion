@@ -35,7 +35,7 @@ final class GradebookController
         }
         $corrections=[];
         if($id===2257 && $this->allowed('moodle.exportar')) {
-            $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at,intentos,ultimo_error,ultimo_intento_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
+            $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at,intentos,ultimo_error,ultimo_intento_at,resuelto_por,motivo_resolucion,resuelto_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
         }
         View::render('admin/academico/evaluacion/gradebook',[ 
             'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
@@ -51,6 +51,13 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('cancel_correction')==='1') {
+                if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para cancelar esta corrección.');
+                $service=new \App\Integrations\Moodle\MoodleGradeCorrection(Container::get(Database::class)->connection());
+                $service->cancelPending((int)$r->input('correction_id'),(int)Session::get('auth_user')['id'],(string)$r->input('cancel_reason'));
+                Session::set('gradebook_notice','Solicitud cancelada correctamente.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('process_correction')==='1') {
                 if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para procesar esta corrección.');
                 $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
