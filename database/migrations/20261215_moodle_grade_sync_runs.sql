@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS orion_moodle_grade_sync_runs (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ modo VARCHAR(20) NOT NULL,
+ iniciado_at DATETIME NOT NULL,
+ finalizado_at DATETIME NULL,
+ estado VARCHAR(20) NOT NULL DEFAULT 'EN_CURSO',
+ secciones INT UNSIGNED NOT NULL DEFAULT 0,
+ errores INT UNSIGNED NOT NULL DEFAULT 0,
+ detalle_json JSON NULL,
+ INDEX idx_grade_sync_fecha (iniciado_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
