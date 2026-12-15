@@ -35,7 +35,7 @@ final class GradebookController
         }
         $corrections=[];
         if($id===2257 && $this->allowed('moodle.exportar')) {
-            $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
+            $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at,intentos,ultimo_error,ultimo_intento_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
         }
         View::render('admin/academico/evaluacion/gradebook',[ 
             'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
