@@ -29,7 +29,7 @@ $notice=\App\Core\Session::get('gradebook_notice');
 
 <section class="card" style="margin-top:1rem">
 <h2>Matriz de calificaciones</h2>
-<p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas.</p>
+<p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas. La nota final del parcial se calcula con las notas guardadas cuando todos sus parámetros están completos; es un resultado provisional, no un cierre oficial.</p>
 <?php
 $gradeMap=[];
 foreach($grades as $g) $gradeMap[$g['matricula_asignatura_id']][$g['recurso_id']]=$g;
@@ -44,13 +44,24 @@ foreach($parameters as $p) $groups[$p['parcial']][]=$p;
 <input type="hidden" name="entries" value="[]">
 <?php foreach($groups as $partial=>$columns): ?>
 <h3><?=$h($partial)?></h3>
-<div style="overflow-x:auto"><table><thead><tr><th>Matrícula</th>
+<div style="overflow-x:auto"><table><thead><tr><th style="min-width:210px">Estudiante</th>
 <?php foreach($columns as $p): ?><th style="min-width:130px"><?=$h($p['nombre'])?> (<?=$h($p['ponderacion_parcial'])?>%)</th><?php endforeach; ?>
-</tr></thead><tbody>
-<?php foreach($enrollments as $student): ?><tr><td><?=$h($student['numero_matricula'])?></td>
+<th style="min-width:110px">Nota final del parcial</th></tr></thead><tbody>
+<?php foreach($enrollments as $student): ?><tr><td><strong><?=$h($student['estudiante'])?></strong><div style="font-size:.78rem;color:#64748b;overflow-wrap:anywhere"><?=$h($student['numero_matricula'])?></div></td>
 <?php foreach($columns as $p): $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
 <td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && ($g['estado']!=='REGISTRADA' || $g['origen']!=='ORION' || $g['protegida_correccion_oficial'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> (protegida)<?php else: ?><input type="number" min="0" max="10" step="0.0001" style="width:85px;padding:8px" aria-label="<?=$h($p['nombre'].' '.$student['numero_matricula'])?>" data-resource="<?=(int)$p['recurso_id']?>" data-enrollment="<?=(int)$student['matricula_asignatura_id']?>" value="<?=$h($g['nota_obtenida']??'')?>"><?php endif; ?></td>
-<?php endforeach; ?></tr><?php endforeach; ?>
+<?php endforeach; ?>
+<?php
+$total=0.0; $weight=0.0; $complete=true;
+foreach($columns as $p) {
+    $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null;
+    $w=(float)$p['ponderacion_parcial']; $weight+=$w;
+    if(!$p['recurso_id'] || !$g || $g['nota_obtenida']===null || (float)$g['nota_maxima']<=0 || (float)$g['nota_obtenida']<0 || (float)$g['nota_obtenida']>(float)$g['nota_maxima']) { $complete=false; continue; }
+    $total+=((float)$g['nota_obtenida']/(float)$g['nota_maxima'])*10*$w/100;
+}
+?>
+<td><strong><?=$complete && abs($weight-100)<0.00001 ? $h(number_format($total,2,'.','')) : 'Pendiente'?></strong></td>
+</tr><?php endforeach; ?>
 </tbody></table></div>
 <?php endforeach; ?>
 <label>Motivo de modificación (obligatorio si cambia una nota existente)<input name="reason" maxlength="500" style="width:100%;padding:8px"></label>
