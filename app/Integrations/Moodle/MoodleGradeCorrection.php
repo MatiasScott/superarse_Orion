@@ -102,7 +102,7 @@ final class MoodleGradeCorrection
                 $q=$this->db->prepare("UPDATE orion_moodle_grade_corrections SET estado='VERIFICAR',actualizado_at=UTC_TIMESTAMP() WHERE id=?"); $q->execute([$id]);
                 $this->db->commit();
                 // Esta primera ejecución es exclusivamente CLI y aislada.
-                $client->correctTestAssignment($before,$after,true);
+                $client->writeMappedTestAssignment($map,$before,$after);
                 $this->processLocked($id,$client);
                 return;
             }
