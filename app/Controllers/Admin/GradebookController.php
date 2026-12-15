@@ -16,6 +16,7 @@ final class GradebookController
         $uid=(int)(Session::get('auth_user')['id']??0);
         $profile=(int)(Session::get('active_profile')['id']??0);
         if(!$uid || !$profile) return false;
+        if(in_array('*',(array)Session::get('permissions',[]),true) && AccessService::can('academico.calificaciones.'.$action)) return true;
         $db=Container::get(Database::class)->connection();
         $q=$db->prepare("SELECT 1 FROM usuario_roles ur JOIN roles r ON r.id=ur.rol_id JOIN rol_permisos rp ON rp.rol_id=r.id AND rp.permitido=1 JOIN permisos p ON p.id=rp.permiso_id AND p.activo=1 WHERE ur.usuario_id=? AND ur.activo=1 AND r.activo=1 AND r.deleted_at IS NULL AND (ur.fecha_fin IS NULL OR ur.fecha_fin>NOW()) AND (r.perfil_id IS NULL OR r.perfil_id=?) AND p.codigo=? LIMIT 1");
         $q->execute([$uid,$profile,'academico.calificaciones.'.$action]);
