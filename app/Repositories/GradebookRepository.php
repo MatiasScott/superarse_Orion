@@ -83,12 +83,15 @@ final class GradebookRepository
 
     public function enrollmentRows(int $section): array
     {
-        $q=$this->db->prepare("SELECT ma.id AS matricula_asignatura_id,m.numero_matricula,m.estudiante_carrera_id
+        $q=$this->db->prepare("SELECT ma.id AS matricula_asignatura_id,m.numero_matricula,m.estudiante_carrera_id, CONCAT_WS(' ',pe.primer_apellido,pe.segundo_apellido,pe.primer_nombre,pe.segundo_nombre) AS estudiante
             FROM matricula_asignaturas ma JOIN matriculas m ON m.id=ma.matricula_id
+            JOIN estudiante_carreras ec ON ec.id=m.estudiante_carrera_id
+            JOIN estudiantes e ON e.id=ec.estudiante_id
+            JOIN personas pe ON pe.id=e.persona_id
             JOIN estados_matricula em ON em.id=m.estado_matricula_id
             JOIN estados_matricula_asignatura ema ON ema.id=ma.estado_matricula_asignatura_id
             WHERE ma.seccion_id=? AND ma.activo=1 AND m.activo=1 AND em.permite_cursar=1
-            AND ema.codigo IN ('MATRICULADA','EN_CURSO') ORDER BY m.numero_matricula");
+            AND ema.codigo IN ('MATRICULADA','EN_CURSO') ORDER BY estudiante,m.numero_matricula");
         $q->execute([$section]);
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
