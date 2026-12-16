@@ -33,9 +33,19 @@ try {
     if (!$q->fetchColumn()) throw new RuntimeException('Actor inexistente.');
     $sql="SELECT DISTINCT s.id FROM secciones s JOIN curso_moodle_mapeos cm ON cm.seccion_id=s.id AND cm.activo=1 AND cm.instancia_moodle_id=1 JOIN recurso_moodle_mapeos rm ON rm.curso_moodle_mapeo_id=cm.id AND rm.instancia_moodle_id=cm.instancia_moodle_id AND rm.activo=1 JOIN matricula_moodle_mapeos mm ON mm.curso_moodle_mapeo_id=cm.id AND mm.instancia_moodle_id=cm.instancia_moodle_id AND mm.activo=1 WHERE s.activo=1 AND s.deleted_at IS NULL AND (s.fecha_cierre IS NULL OR s.fecha_cierre>NOW())";
     if ($test) $sql.=" AND s.id=2257 AND s.codigo='ORION-TEST-NOTAS' AND cm.moodle_course_id=316 AND cm.visible=0";
+    else {
+        // Denegación por defecto. Lista explícita administrada en el entorno del servidor.
+        $raw=trim((string)($_ENV['MOODLE_SYNC_SECTION_IDS']??''));
+        if ($raw==='' || !preg_match('/^[1-9][0-9]*(,[1-9][0-9]*)*$/D',$raw)) {
+            $sql.=" AND 1=0";
+        } else {
+            $ids=array_unique(array_map('intval',explode(',',$raw)));
+            $sql.=" AND s.id IN (".implode(',',$ids).") AND s.id<>2257";
+        }
+    }
     $sections=$db->query($sql." ORDER BY s.id")->fetchAll(PDO::FETCH_COLUMN);
-    $client=new App\Integrations\Moodle\MoodleRestClient($_ENV);
-    $service=new App\Integrations\Moodle\MoodleGradeImport($db,$client);
+    $client=$sections ? new App\Integrations\Moodle\MoodleRestClient($_ENV) : null;
+    $service=$client ? new App\Integrations\Moodle\MoodleGradeImport($db,$client) : null;
     foreach ($sections as $section) {
         try {
             $stats=$service->importSection((int)$section,(int)$actor);
