@@ -41,6 +41,7 @@ $notice=\App\Core\Session::get('gradebook_notice');
 <?php if($canAudit): ?><label><input type="checkbox" id="audit-mode"> Modo auditoría</label><?php endif; ?>
 <p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas. La nota final del parcial se calcula con las notas guardadas cuando todos sus parámetros están completos; es un resultado provisional, no un cierre oficial.</p>
 <?php
+$pendingMap=[]; foreach($pendingCorrections??[] as $c) $pendingMap[$c['matricula_asignatura_id']][$c['recurso_id']]=$c;
 $gradeMap=[];
 foreach($grades as $g) $gradeMap[$g['matricula_asignatura_id']][$g['recurso_id']]=$g;
 $historyMap=[]; foreach($history as $item) $historyMap[$item['matricula_asignatura_id']][$item['recurso_id']][]=$item;
@@ -61,7 +62,9 @@ foreach($parameters as $p) $groups[$p['parcial']][]=$p;
 <?php foreach($enrollments as $student): ?><tr><td><strong><?=$h($student['estudiante'])?></strong><div style="font-size:.78rem;color:#64748b;overflow-wrap:anywhere"><?=$h($student['numero_matricula'])?></div></td>
 <?php foreach($columns as $p): $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
 <td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && ($g['estado']!=='REGISTRADA' || $g['origen']!=='ORION' || $g['protegida_correccion_oficial'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> <small>(<?=$h($g['protegida_correccion_oficial']?'Protección oficial':$g['origen'])?>)</small><?php elseif(!empty($p['vinculado_moodle'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> <small>(Moodle)</small><?php elseif(($g && !$canModify)||(!$g && !$canRegister)): ?><?=$h($g['nota_obtenida']??'Pendiente')?><?php else: ?><input type="number" min="0" max="10" step="0.0001" style="width:85px;padding:8px" aria-label="<?=$h($p['nombre'].' '.$student['numero_matricula'])?>" data-resource="<?=(int)$p['recurso_id']?>" data-enrollment="<?=(int)$student['matricula_asignatura_id']?>" value="<?=$h($g['nota_obtenida']??'')?>"><?php endif; ?>
-<?php if(($canCorrect??false) && !empty($p['vinculado_moodle']) && $g && $g['nota_obtenida']!==null && !$g['protegida_correccion_oficial'] && $g['estado']==='REGISTRADA' && in_array($g['origen'],['MOODLE','CORRECCION_SIGA'],true)): ?>
+<?php $pending=$pendingMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
+<?php if($pending): ?><div style="font-size:.8rem;color:#92400e">Solicitud #<?=(int)$pending['id']?> · <?=$h($pending['estado'])?> · propuesta <?=$h($pending['nota_nueva'])?></div><?php endif; ?>
+<?php if(!$pending && ($canCorrect??false) && !empty($p['vinculado_moodle']) && $g && $g['nota_obtenida']!==null && !$g['protegida_correccion_oficial'] && $g['estado']==='REGISTRADA' && in_array($g['origen'],['MOODLE','CORRECCION_SIGA'],true)): ?>
 <button type="button" class="btn grade-correct" data-r="<?=(int)$p['recurso_id']?>" data-e="<?=(int)$student['matricula_asignatura_id']?>" data-note="<?=$h($g['nota_obtenida'])?>" data-label="<?=$h($student['estudiante'].' · '.$p['nombre'])?>">Corregir</button>
 <?php endif; ?>
 <?php if($canAudit && $g): ?><button type="button" hidden class="grade-history" title="Para ver el historial dar clic" aria-label="Para ver el historial dar clic" data-history="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button><template id="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><h3><?=$h($student['estudiante'])?> · <?=$h($p['nombre'])?></h3><?php foreach($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']]??[] as $item): ?><article style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($item['changed_at'])?></strong><p>Usuario: <?=$h(trim($item['usuario'])?:($item['cambiado_por_usuario_id']?'Usuario #'.$item['cambiado_por_usuario_id']:'No identificado'))?></p><p>Nota anterior: <?=$h($item['nota_anterior']??'Sin nota')?> → Nota nueva: <?=$h($item['nota_nueva']??'Sin nota')?></p><p>Origen: <?=$h($item['origen'])?> · Motivo: <?=$h($item['motivo'])?></p></article><?php endforeach; ?><?php if(empty($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']])): ?><p>No hay historial registrado.</p><?php endif; ?></template><?php endif; ?></td>
@@ -112,7 +115,8 @@ foreach($columns as $p) {
 <?php if($canCorrect??false): ?>
 <section class="card" style="margin-top:1rem">
 <h2>Corrección Moodle · prueba aislada</h2>
-<p>Seleccione «Corregir» en una nota Moodle de la matriz. Registrar una solicitud no cambia la nota.</p>
+<p>Seleccione «Corregir» en una nota Moodle de la matriz. Registrar una solicitud no cambia la nota. El ejecutor centralizado procesa las solicitudes cuando está habilitado. Mientras se desarrolla en local, puede utilizar el procesamiento manual de respaldo.</p>
+<p id="correction-refresh-status" role="status"></p><button type="button" class="btn" onclick="if(confirm('¿Actualizar la página? Los cambios manuales sin guardar se perderán.')) location.reload()">Actualizar estados y notas</button>
 <dialog id="grade-correction-dialog" style="width:min(560px,90vw);padding:24px;border:1px solid #aab7c4;border-radius:12px">
 <h3>Solicitar corrección Moodle</h3><p id="correction-label"></p>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear">
@@ -127,7 +131,7 @@ foreach($columns as $p) {
 <button type="button" class="btn" id="correction-close">Cancelar</button>
 </form></dialog>
 <script>(()=>{const d=document.getElementById('grade-correction-dialog'),f=d.querySelector('form');document.querySelectorAll('.grade-correct').forEach(b=>b.addEventListener('click',()=>{f.reset();f.elements.resource.value=b.dataset.r;f.elements.enrollment.value=b.dataset.e;f.elements.expected.value=b.dataset.note;document.getElementById('correction-label').textContent=b.dataset.label;document.getElementById('correction-current').textContent=b.dataset.note;d.showModal();}));document.getElementById('correction-close').addEventListener('click',()=>d.close());})();</script>
-<div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Intentos</th><th>Último intento UTC</th><th>Diagnóstico</th><th>Acción</th></tr></thead><tbody>
+<div class="table-scroll" id="correction-monitor"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Intentos</th><th>Último intento UTC</th><th>Diagnóstico</th><th>Acción</th></tr></thead><tbody>
 <?php foreach($corrections??[] as $c): ?>
 <tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td><td><?=(int)($c['intentos']??0)?></td><td><?=$h($c['ultimo_intento_at']??'—')?></td><td><?=$h($c['ultimo_error']??'—')?></td><td>
 <?php if(in_array($c['estado'],['PENDIENTE','VERIFICAR'],true)): ?>
@@ -163,4 +167,5 @@ foreach($columns as $p) {
 <?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div></section>
+<script>(()=>{const monitor=document.getElementById('correction-monitor'),status=document.getElementById('correction-refresh-status');let busy=false;const initial=()=>Array.from(monitor.querySelectorAll('tbody tr')).map(r=>Array.from(r.cells).slice(0,9).map(c=>c.textContent.trim()).join('|')).join('\n');const baseline=initial();setInterval(async()=>{if(busy||document.hidden)return;busy=true;try{const res=await fetch(location.href,{credentials:'same-origin',cache:'no-store'});if(!res.ok)return;const doc=new DOMParser().parseFromString(await res.text(),'text/html');const next=doc.getElementById('correction-monitor');if(!next)return;const signature=Array.from(next.querySelectorAll('tbody tr')).map(r=>Array.from(r.cells).slice(0,9).map(c=>c.textContent.trim()).join('|')).join('\n');if(signature!==baseline)status.textContent='Hay cambios en las solicitudes. Actualice estados y notas cuando termine de editar.';}catch(e){}finally{busy=false;}},15000);})();</script>
 <?php endif; ?>
