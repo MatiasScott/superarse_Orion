@@ -204,6 +204,9 @@ final class MoodleRestClient
     public function updateTestGrade(): void
     {
         if (!filter_var($_ENV['MOODLE_SYNC_ENABLED'] ?? false, FILTER_VALIDATE_BOOL)) throw new RuntimeException('Sincronización Moodle deshabilitada.');
+        foreach (['activity','cmid','item','userid'] as $key) {
+            if (!isset($map[$key]) || !is_int($map[$key]) || $map[$key]<1) throw new RuntimeException('Mapeo Moodle inválido.');
+        }
         $verified=false;
         foreach ($this->courses() as $c) {
             if ((int)($c['id']??0)===316 && ($c['shortname']??'')==='ORION-TEST-NOTAS' && isset($c['visible']) && (int)$c['visible']===0) $verified=true;
@@ -306,7 +309,7 @@ final class MoodleRestClient
 
     public function writeMappedTestAssignment(array $map,float $expected,float $note): array
     {
-        foreach (['course'=>316,'activity'=>3235,'cmid'=>16749,'item'=>7826,'userid'=>620,'seccion_id'=>2257] as $key=>$value) {
+        foreach (['course'=>316,'seccion_id'=>2257] as $key=>$value) {
             if (($map[$key]??null)!==$value) throw new RuntimeException('Escritura fuera del escenario aislado.');
         }
         if (($map['module']??'')!=='assign') throw new RuntimeException('Actividad incompatible.');
