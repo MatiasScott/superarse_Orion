@@ -33,12 +33,15 @@ final class GradebookController
             $syncSettings=Container::get(Database::class)->connection()->query("SELECT habilitado,intervalo_minutos FROM orion_moodle_grade_sync_settings WHERE id=1")->fetch(\PDO::FETCH_ASSOC)?:[];
             $runs=Container::get(Database::class)->connection()->query("SELECT id,modo,iniciado_at,finalizado_at,estado,secciones,errores FROM orion_moodle_grade_sync_runs ORDER BY id DESC LIMIT 10")->fetchAll(\PDO::FETCH_ASSOC);
         }
-        $corrections=[];
+        $corrections=[]; $pendingCorrections=[];
         if($id===2257 && $this->allowed('moodle.exportar')) {
             $corrections=Container::get(Database::class)->connection()->query("SELECT id,nota_anterior,nota_nueva,motivo,estado,creado_at,intentos,ultimo_error,ultimo_intento_at,resuelto_por,motivo_resolucion,resuelto_at FROM orion_moodle_grade_corrections WHERE seccion_id=2257 ORDER BY id DESC LIMIT 20")->fetchAll(\PDO::FETCH_ASSOC);
         }
+        if($id===2257 && $this->allowed('moodle.exportar')) {
+            $pendingCorrections=Container::get(Database::class)->connection()->query("SELECT c.id,c.estado,c.nota_nueva,g.recurso_id,g.matricula_asignatura_id FROM orion_moodle_grade_corrections c JOIN calificaciones_recursos g ON g.id=c.calificacion_id WHERE c.seccion_id=2257 AND c.estado IN ('PENDIENTE','VERIFICAR','CONFLICTO')")->fetchAll(\PDO::FETCH_ASSOC);
+        }
         View::render('admin/academico/evaluacion/gradebook',[ 
-            'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
+            'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
