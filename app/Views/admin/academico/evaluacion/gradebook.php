@@ -61,6 +61,9 @@ foreach($parameters as $p) $groups[$p['parcial']][]=$p;
 <?php foreach($enrollments as $student): ?><tr><td><strong><?=$h($student['estudiante'])?></strong><div style="font-size:.78rem;color:#64748b;overflow-wrap:anywhere"><?=$h($student['numero_matricula'])?></div></td>
 <?php foreach($columns as $p): $g=$gradeMap[$student['matricula_asignatura_id']][$p['recurso_id']]??null; ?>
 <td><?php if(!$p['recurso_id']): ?>Sin recurso<?php elseif($g && ($g['estado']!=='REGISTRADA' || $g['origen']!=='ORION' || $g['protegida_correccion_oficial'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> <small>(<?=$h($g['protegida_correccion_oficial']?'Protección oficial':$g['origen'])?>)</small><?php elseif(!empty($p['vinculado_moodle'])): ?><?=$h($g['nota_obtenida']??'Pendiente')?> <small>(Moodle)</small><?php elseif(($g && !$canModify)||(!$g && !$canRegister)): ?><?=$h($g['nota_obtenida']??'Pendiente')?><?php else: ?><input type="number" min="0" max="10" step="0.0001" style="width:85px;padding:8px" aria-label="<?=$h($p['nombre'].' '.$student['numero_matricula'])?>" data-resource="<?=(int)$p['recurso_id']?>" data-enrollment="<?=(int)$student['matricula_asignatura_id']?>" value="<?=$h($g['nota_obtenida']??'')?>"><?php endif; ?>
+<?php if(($canCorrect??false) && !empty($p['vinculado_moodle']) && $g && $g['nota_obtenida']!==null && !$g['protegida_correccion_oficial'] && $g['estado']==='REGISTRADA' && in_array($g['origen'],['MOODLE','CORRECCION_SIGA'],true)): ?>
+<button type="button" class="btn grade-correct" data-r="<?=(int)$p['recurso_id']?>" data-e="<?=(int)$student['matricula_asignatura_id']?>" data-note="<?=$h($g['nota_obtenida'])?>" data-label="<?=$h($student['estudiante'].' · '.$p['nombre'])?>">Corregir</button>
+<?php endif; ?>
 <?php if($canAudit && $g): ?><button type="button" hidden class="grade-history" title="Para ver el historial dar clic" aria-label="Para ver el historial dar clic" data-history="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 2.7-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button><template id="history-<?=(int)$student['matricula_asignatura_id']?>-<?=(int)$p['recurso_id']?>"><h3><?=$h($student['estudiante'])?> · <?=$h($p['nombre'])?></h3><?php foreach($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']]??[] as $item): ?><article style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($item['changed_at'])?></strong><p>Usuario: <?=$h(trim($item['usuario'])?:($item['cambiado_por_usuario_id']?'Usuario #'.$item['cambiado_por_usuario_id']:'No identificado'))?></p><p>Nota anterior: <?=$h($item['nota_anterior']??'Sin nota')?> → Nota nueva: <?=$h($item['nota_nueva']??'Sin nota')?></p><p>Origen: <?=$h($item['origen'])?> · Motivo: <?=$h($item['motivo'])?></p></article><?php endforeach; ?><?php if(empty($historyMap[$student['matricula_asignatura_id']][$p['recurso_id']])): ?><p>No hay historial registrado.</p><?php endif; ?></template><?php endif; ?></td>
 <?php endforeach; ?>
 <?php
@@ -109,22 +112,21 @@ foreach($columns as $p) {
 <?php if($canCorrect??false): ?>
 <section class="card" style="margin-top:1rem">
 <h2>Corrección Moodle · prueba aislada</h2>
-<?php $testGrade=$gradeMap[16785][15502]??null; ?>
-<?php if($testGrade && $testGrade['nota_obtenida']!==null && !$testGrade['protegida_correccion_oficial'] && in_array($testGrade['origen'],['MOODLE','CORRECCION_SIGA'],true) && $testGrade['estado']==='REGISTRADA'): ?>
+<p>Seleccione «Corregir» en una nota Moodle de la matriz. Registrar una solicitud no cambia la nota.</p>
+<dialog id="grade-correction-dialog" style="width:min(560px,90vw);padding:24px;border:1px solid #aab7c4;border-radius:12px">
+<h3>Solicitar corrección Moodle</h3><p id="correction-label"></p>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear">
 <input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>">
-<input type="hidden" name="id" value="2257">
+<input type="hidden" name="id" value="<?=(int)$sectionId?>">
 <input type="hidden" name="request_correction" value="1">
-<input type="hidden" name="resource" value="15502">
-<input type="hidden" name="enrollment" value="16785">
-<input type="hidden" name="expected" value="<?=$h($testGrade['nota_obtenida'])?>">
-<p>Nota actual: <strong><?=$h($testGrade['nota_obtenida'])?></strong>. Recurso #15502, matrícula de asignatura #16785.</p>
+<input type="hidden" name="resource"><input type="hidden" name="enrollment"><input type="hidden" name="expected">
+<p>Nota actual: <strong id="correction-current"></strong></p>
 <label>Nueva nota <input type="number" name="note" min="0" max="10" step="0.0001" required></label>
-<label>Motivo <textarea name="reason" required maxlength="500"></textarea></label>
-<button type="submit" class="btn btn-primary">Registrar solicitud de corrección</button>
-<p>Registrar una solicitud no cambia la nota. El procesamiento verifica Moodle y concilia Orion.</p>
-</form>
-<?php endif; ?>
+<p><label>Motivo <textarea name="reason" required maxlength="500" style="width:100%"></textarea></label></p>
+<button type="submit" class="btn btn-primary">Registrar solicitud</button>
+<button type="button" class="btn" id="correction-close">Cancelar</button>
+</form></dialog>
+<script>(()=>{const d=document.getElementById('grade-correction-dialog'),f=d.querySelector('form');document.querySelectorAll('.grade-correct').forEach(b=>b.addEventListener('click',()=>{f.reset();f.elements.resource.value=b.dataset.r;f.elements.enrollment.value=b.dataset.e;f.elements.expected.value=b.dataset.note;document.getElementById('correction-label').textContent=b.dataset.label;document.getElementById('correction-current').textContent=b.dataset.note;d.showModal();}));document.getElementById('correction-close').addEventListener('click',()=>d.close());})();</script>
 <div class="table-scroll"><table><thead><tr><th>Solicitud</th><th>Anterior</th><th>Nueva</th><th>Motivo</th><th>Estado</th><th>Fecha UTC</th><th>Intentos</th><th>Último intento UTC</th><th>Diagnóstico</th><th>Acción</th></tr></thead><tbody>
 <?php foreach($corrections??[] as $c): ?>
 <tr><td><?=(int)$c['id']?></td><td><?=$h($c['nota_anterior'])?></td><td><?=$h($c['nota_nueva'])?></td><td><?=$h($c['motivo'])?></td><td><?=$h($c['estado'])?></td><td><?=$h($c['creado_at'])?></td><td><?=(int)($c['intentos']??0)?></td><td><?=$h($c['ultimo_intento_at']??'—')?></td><td><?=$h($c['ultimo_error']??'—')?></td><td>
