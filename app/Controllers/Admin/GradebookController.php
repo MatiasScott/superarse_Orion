@@ -42,6 +42,7 @@ final class GradebookController
         }
         View::render('admin/academico/evaluacion/gradebook',[ 
             'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
+            'closures'=>(new \App\Repositories\PartialClosureRepository(Container::get(Database::class)->connection()))->rows($id),'canClose'=>$id===2257 && $this->allowed('cerrar'),'canReopen'=>$id===2257 && $this->allowed('reabrir'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
@@ -54,6 +55,13 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if(in_array($r->input('partial_action'),['close','reopen'],true)) {
+                $reopen=$r->input('partial_action')==='reopen';
+                if(!$this->allowed($reopen?'reabrir':'cerrar')) Response::abort(403,'Sin autorización de cierre.');
+                (new \App\Repositories\PartialClosureRepository(Container::get(Database::class)->connection()))->change($id,(int)$r->input('partial_id'),(int)Session::get('auth_user')['id'],$reopen,(string)$r->input('closure_reason'));
+                Session::set('gradebook_notice',$reopen?'Parcial reabierto.':'Parcial cerrado.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('accept_remote')==='1') {
                 if(!$this->allowed('moodle.exportar') || $id!==2257) Response::abort(403,'Sin autorización para resolver esta corrección.');
                 $client=new \App\Integrations\Moodle\MoodleRestClient($_ENV);
