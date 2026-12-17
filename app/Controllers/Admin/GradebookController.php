@@ -40,8 +40,10 @@ final class GradebookController
         if($id===2257 && $this->allowed('moodle.exportar')) {
             $pendingCorrections=Container::get(Database::class)->connection()->query("SELECT c.id,c.estado,c.nota_nueva,g.recurso_id,g.matricula_asignatura_id FROM orion_moodle_grade_corrections c JOIN calificaciones_recursos g ON g.id=c.calificacion_id WHERE c.seccion_id=2257 AND c.estado IN ('PENDIENTE','VERIFICAR','CONFLICTO')")->fetchAll(\PDO::FETCH_ASSOC);
         }
+        $q=Container::get(Database::class)->connection()->prepare("SELECT r.matricula_asignatura_id,r.nota_final_definitiva,r.oficial,c.codigo FROM resultados_finales_asignatura r JOIN matricula_asignaturas ma ON ma.id=r.matricula_asignatura_id LEFT JOIN resultados_academicos_catalogo c ON c.id=r.resultado_academico_id WHERE ma.seccion_id=?");
+        $q->execute([$id]); $finalResults=$q->fetchAll(\PDO::FETCH_ASSOC);
         View::render('admin/academico/evaluacion/gradebook',[ 
-            'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
+            'finalResults'=>$finalResults,'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'closures'=>(new \App\Repositories\PartialClosureRepository(Container::get(Database::class)->connection()))->rows($id),'canClose'=>$id===2257 && $this->allowed('cerrar'),'canReopen'=>$id===2257 && $this->allowed('reabrir'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'officialPartials'=>$this->repo()->officialPartials($id),'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
