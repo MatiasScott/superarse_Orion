@@ -39,15 +39,16 @@ $notice=\App\Core\Session::get('gradebook_notice');
 <?php endif; ?>
 <style>.grade-history[hidden]{display:none!important}.grade-history{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:3px;margin:2px 0 0 4px;vertical-align:middle;border:0;border-radius:5px;background:transparent;color:#0b365e;cursor:pointer}.grade-history:hover,.grade-history:focus-visible{background:#e1eaf4;outline:2px solid #7896b4}</style>
 <?php if($canAudit): ?><label><input type="checkbox" id="audit-mode"> Modo auditoría</label><?php endif; ?>
-<p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas. La nota final del parcial se calcula con las notas guardadas cuando todos sus parámetros están completos; es un resultado provisional, no un cierre oficial.</p>
+<p>Ingrese notas de 0 a 10. Los campos vacíos no eliminan notas. Las notas de parciales abiertos son provisionales. Los resultados oficiales se muestran cuando el parcial está cerrado y consolidado.</p>
 <?php
 $pendingMap=[]; foreach($pendingCorrections??[] as $c) $pendingMap[$c['matricula_asignatura_id']][$c['recurso_id']]=$c;
 $gradeMap=[];
 foreach($grades as $g) $gradeMap[$g['matricula_asignatura_id']][$g['recurso_id']]=$g;
 $historyMap=[]; foreach($history as $item) $historyMap[$item['matricula_asignatura_id']][$item['recurso_id']][]=$item;
+$officialMap=[]; foreach($officialPartials??[] as $op) $officialMap[$op['matricula_asignatura_id']][$op['parcial_id']]=$op;
 $closed=[]; foreach($closures??[] as $cl) $closed[$cl['id']]=!(int)$cl['editable'];
 $groups=[];
-foreach($parameters as $p) $groups[$p['parcial']][]=$p;
+foreach($parameters as $p) $groups[$p['parcial_id']][]=$p;
 ?>
 <?php if(!$enrollments): ?><p>No existen matrículas habilitadas para cursar esta sección.</p><?php endif; ?>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="const entries=[]; for(const el of this.querySelectorAll('[data-resource]')){if(el.value!==el.defaultValue && el.value!=='') entries.push({resource:Number(el.dataset.resource),enrollment:Number(el.dataset.enrollment),note:el.value});} this.elements.entries.value=JSON.stringify(entries);">
@@ -56,7 +57,7 @@ foreach($parameters as $p) $groups[$p['parcial']][]=$p;
 <input type="hidden" name="save_grades" value="1">
 <input type="hidden" name="entries" value="[]">
 <?php foreach($groups as $partial=>$columns): ?>
-<h3><?=$h($partial)?></h3>
+<h3><?=$h($columns[0]['parcial'])?></h3>
 <div style="overflow-x:auto"><table><thead><tr><th style="min-width:210px">Estudiante</th>
 <?php foreach($columns as $p): ?><th style="min-width:130px"><?=$h($p['nombre'])?> (<?=$h($p['ponderacion_parcial'])?>%)</th><?php endforeach; ?>
 <th style="min-width:110px">Nota final del parcial</th></tr></thead><tbody>
@@ -79,7 +80,8 @@ foreach($columns as $p) {
     $total+=((float)$g['nota_obtenida']/(float)$g['nota_maxima'])*10*$w/100;
 }
 ?>
-<td><strong><?=$complete && abs($weight-100)<0.00001 ? $h(number_format($total,2,'.','')) : 'Pendiente'?></strong></td>
+<?php $op=$officialMap[$student['matricula_asignatura_id']][$partial]??null; ?>
+<td><strong><?=$op ? $h($op['nota_parcial']) : ($complete && abs($weight-100)<0.00001 ? $h(number_format($total,2,'.','')) : 'Pendiente')?></strong><div><small><?=$op?'Oficial':'Provisional'?></small></div></td>
 </tr><?php endforeach; ?>
 </tbody></table></div>
 <?php endforeach; ?>
@@ -88,7 +90,19 @@ foreach($columns as $p) {
 </form>
 </section>
 
-<section class="card" style="margin-top:1rem"><h2>Cierre de parciales</h2><p>Control operativo piloto; la consolidación oficial se implementará por separado.</p>
+<section class="card" style="margin-top:1rem"><h2>Consolidado de calificaciones finales</h2>
+<p>Calculado exclusivamente a partir de parciales oficiales. No constituye todavía un acta ni un resultado final oficializado.</p>
+<div class="table-scroll"><table><thead><tr><th>Estudiante</th>
+<?php foreach($closures??[] as $cl): ?><th><?=$h($cl['nombre'])?> (<?=$h($cl['ponderacion_nota_final'])?>%)</th><?php endforeach; ?>
+<th>Nota final calculada</th><th>Estado</th></tr></thead><tbody>
+<?php foreach($enrollments as $student): $sum=0; $weights=0; $ready=!empty($closures); ?>
+<tr><td><?=$h($student['estudiante'])?></td>
+<?php foreach($closures??[] as $cl): $op=$officialMap[$student['matricula_asignatura_id']][$cl['id']]??null; $weights+=(float)$cl['ponderacion_nota_final']; if(!$op || $cl['estado']!=='CERRADO') $ready=false; else $sum+=(float)$op['aporte_nota_final']; ?>
+<td><?=$op?$h($op['nota_parcial']):'Pendiente'?></td><?php endforeach; ?>
+<?php $ready=$ready && abs($weights-100)<0.00001 && $sum>=0 && $sum<=10; ?>
+<td><strong><?=$ready?$h(number_format(round($sum,2,PHP_ROUND_HALF_UP),2,'.','')):'Pendiente'?></strong></td><td><?=$ready?'Parciales consolidados':'Pendiente de consolidación'?></td></tr>
+<?php endforeach; ?></tbody></table></div></section>
+<section class="card" style="margin-top:1rem"><h2>Cierre de parciales</h2><p>El cierre consolida el resultado oficial del parcial; la reapertura invalida su oficialidad.</p>
 <?php foreach($closures??[] as $cl): ?><div style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($cl['nombre'])?> · <?=$h($cl['estado'])?></strong>
 <?php if(($cl['editable'] && $canClose)||(!$cl['editable'] && $canReopen)): ?>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Confirmar cambio de estado del parcial?');">
