@@ -109,6 +109,13 @@ final class GradebookRepository
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function officialPartials(int $section): array
+    {
+        $q=$this->db->prepare("SELECT r.matricula_asignatura_id,r.parcial_id,r.nota_parcial,r.aporte_nota_final FROM resultados_parciales_estudiante r JOIN matricula_asignaturas ma ON ma.id=r.matricula_asignatura_id JOIN seccion_esquema_evaluacion se ON se.seccion_id=ma.seccion_id AND se.bloqueado=1 JOIN parciales_evaluacion p ON p.id=r.parcial_id AND p.esquema_version_id=se.esquema_version_id AND p.activo=1 JOIN cierres_parciales_seccion c ON c.seccion_id=ma.seccion_id AND c.parcial_id=p.id JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_id AND e.codigo='CERRADO' WHERE ma.seccion_id=? AND r.oficial=1 AND r.completo=1 AND r.nota_parcial IS NOT NULL AND r.aporte_nota_final IS NOT NULL");
+        $q->execute([$section]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function historyRows(int $section): array
     {
         $q=$this->db->prepare("SELECT c.recurso_id,c.matricula_asignatura_id,h.version_numero,h.nota_anterior,h.nota_nueva,h.nota_maxima,h.motivo,h.changed_at,h.cambiado_por_usuario_id,o.nombre AS origen,CONCAT_WS(' ',p.primer_apellido,p.segundo_apellido,p.primer_nombre,p.segundo_nombre) AS usuario
