@@ -91,20 +91,24 @@ foreach($columns as $p) {
 </section>
 
 <section class="card" style="margin-top:1rem"><h2>Consolidado de calificaciones finales</h2>
-<p>Calculado exclusivamente a partir de parciales oficiales. No constituye todavía un acta ni un resultado final oficializado.</p>
+<p>Resultados calculados desde parciales oficiales. La oficialización almacena el resultado definitivo; no genera todavía un acta.</p>
+<?php $finalMap=[]; foreach($finalResults??[] as $fr) $finalMap[$fr['matricula_asignatura_id']]=$fr; ?>
+<?php if(($canClose??false) && !$finalMap && !empty($closures) && !array_filter($closures,static fn($cl)=>$cl['estado']!=='CERRADO')): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Oficializar resultados? Se bloqueará la reapertura ordinaria.');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="id" value="<?=(int)$sectionId?>"><input type="hidden" name="finalize_results" value="1"><button class="btn btn-primary">Oficializar notas finales</button></form><?php endif; ?>
 <div class="table-scroll"><table><thead><tr><th>Estudiante</th>
 <?php foreach($closures??[] as $cl): ?><th><?=$h($cl['nombre'])?> (<?=$h($cl['ponderacion_nota_final'])?>%)</th><?php endforeach; ?>
-<th>Nota final calculada</th><th>Estado</th></tr></thead><tbody>
+<th>Nota final calculada</th><th>Nota definitiva</th><th>Estado</th></tr></thead><tbody>
 <?php foreach($enrollments as $student): $sum=0; $weights=0; $ready=!empty($closures); ?>
 <tr><td><?=$h($student['estudiante'])?></td>
 <?php foreach($closures??[] as $cl): $op=$officialMap[$student['matricula_asignatura_id']][$cl['id']]??null; $weights+=(float)$cl['ponderacion_nota_final']; if(!$op || $cl['estado']!=='CERRADO') $ready=false; else $sum+=(float)$op['aporte_nota_final']; ?>
 <td><?=$op?$h($op['nota_parcial']):'Pendiente'?></td><?php endforeach; ?>
 <?php $ready=$ready && abs($weights-100)<0.00001 && $sum>=0 && $sum<=10; ?>
-<td><strong><?=$ready?$h(number_format(round($sum,2,PHP_ROUND_HALF_UP),2,'.','')):'Pendiente'?></strong></td><td><?=$ready?'Parciales consolidados':'Pendiente de consolidación'?></td></tr>
+<td><strong><?=$ready?$h(number_format(round($sum,2,PHP_ROUND_HALF_UP),2,'.','')):'Pendiente'?></strong></td><?php $fr=$finalMap[$student['matricula_asignatura_id']]??null; ?><td><?=$fr && $fr['oficial']?$h($fr['nota_final_definitiva']??'Pendiente'):'Pendiente'?></td><td><?=$fr && $fr['oficial']?$h($fr['codigo']).' · Oficial':($ready?'Parciales consolidados':'Pendiente de consolidación')?></td></tr>
 <?php endforeach; ?></tbody></table></div></section>
 <section class="card" style="margin-top:1rem"><h2>Cierre de parciales</h2><p>El cierre consolida el resultado oficial del parcial; la reapertura invalida su oficialidad.</p>
 <?php foreach($closures??[] as $cl): ?><div style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($cl['nombre'])?> · <?=$h($cl['estado'])?></strong>
-<?php if(($cl['editable'] && $canClose)||(!$cl['editable'] && $canReopen)): ?>
+<?php if(($cl['editable'] && $canClose)||(!$cl['editable'] && $canReopen && empty($finalMap))): ?>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Confirmar cambio de estado del parcial?');">
 <input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="id" value="<?=(int)$sectionId?>"><input type="hidden" name="partial_id" value="<?=(int)$cl['id']?>"><input type="hidden" name="partial_action" value="<?=$cl['editable']?'close':'reopen'?>">
 <label>Motivo <input name="closure_reason" required maxlength="255"></label><button class="btn btn-primary" type="submit"><?=$cl['editable']?'Cerrar parcial':'Reabrir parcial'?></button></form>
