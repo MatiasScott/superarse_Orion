@@ -44,7 +44,7 @@ final class GradebookController
             'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'closures'=>(new \App\Repositories\PartialClosureRepository(Container::get(Database::class)->connection()))->rows($id),'canClose'=>$id===2257 && $this->allowed('cerrar'),'canReopen'=>$id===2257 && $this->allowed('reabrir'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
-            'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
+            'officialPartials'=>$this->repo()->officialPartials($id),'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
             'canImport'=>$this->allowed('moodle.importar'),'canResources'=>$this->allowed('recursos'),'canRegister'=>$this->allowed('registrar'),'canModify'=>$this->allowed('modificar'),'canAudit'=>$this->allowed('auditoria'),'history'=>$this->allowed('auditoria')?$this->repo()->historyRows($id):[]
         ]);
     }
