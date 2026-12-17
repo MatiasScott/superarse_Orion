@@ -13,7 +13,7 @@ final class GradebookRepository
 
     public function parameters(int $section): array
     {
-        $q=$this->db->prepare("SELECT p.id,p.nombre,p.ponderacion_parcial,pa.nombre AS parcial,r.id AS recurso_id,r.nombre AS recurso, EXISTS (SELECT 1 FROM recurso_moodle_mapeos rm WHERE rm.recurso_evaluable_id=r.id AND rm.activo=1) AS vinculado_moodle
+        $q=$this->db->prepare("SELECT p.id,p.nombre,p.ponderacion_parcial,pa.nombre AS parcial,pa.id AS parcial_id,r.id AS recurso_id,r.nombre AS recurso, EXISTS (SELECT 1 FROM recurso_moodle_mapeos rm WHERE rm.recurso_evaluable_id=r.id AND rm.activo=1) AS vinculado_moodle
             FROM seccion_esquema_evaluacion se
             JOIN parciales_evaluacion pa ON pa.esquema_version_id=se.esquema_version_id AND pa.activo=1
             JOIN parametros_evaluacion p ON p.parcial_id=pa.id AND p.activo=1
