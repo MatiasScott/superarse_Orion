@@ -40,6 +40,9 @@ final class MoodleGradeCorrection
     /** Valida identidad académica y snapshot bajo la transacción de la sección. */
     private function validatedMap(int $grade,int $section,string $expected): array
     {
+        $q=$this->db->prepare("SELECT 1 FROM calificaciones_recursos g JOIN recurso_parametro_evaluacion rp ON rp.recurso_id=g.recurso_id AND rp.seccion_id=? JOIN parametros_evaluacion p ON p.id=rp.parametro_evaluacion_id JOIN cierres_parciales_seccion cp ON cp.seccion_id=rp.seccion_id AND cp.parcial_id=p.parcial_id JOIN estados_cierre_parcial e ON e.id=cp.estado_cierre_id WHERE g.id=? AND e.permite_cambios_ordinarios=0");
+        $q->execute([$section,$grade]);
+        if($q->fetchColumn()) throw new RuntimeException('Parcial cerrado.');
         $map=(new MoodleGradeMapping($this->db))->resolve($grade);
         if ($map['seccion_id']!==$section || $section!==2257 || $map['course']!==316) throw new RuntimeException('Mapeo fuera del escenario aislado.');
         $q=$this->db->prepare("SELECT c.id FROM calificaciones_recursos c JOIN calificacion_moodle_snapshots sn ON sn.calificacion_recurso_id=c.id AND sn.instancia_moodle_id=1 AND sn.finalgrade=c.nota_obtenida JOIN recurso_moodle_mapeos rm ON rm.id=sn.recurso_moodle_mapeo_id JOIN curso_moodle_mapeos cm ON cm.id=rm.curso_moodle_mapeo_id AND cm.visible=0 AND cm.moodle_course_id=316 WHERE c.id=? AND c.nota_obtenida=? AND sn.recurso_moodle_mapeo_id=? AND sn.usuario_moodle_mapeo_id=? FOR UPDATE");
