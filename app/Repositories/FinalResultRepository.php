@@ -37,7 +37,7 @@ final class FinalResultRepository
             if(!$students) throw new RuntimeException('Sin estudiantes.');
             $map=[]; foreach($repo->officialPartials($section) as $r) $map[$r['matricula_asignatura_id']][$r['parcial_id']]=$r;
             $existing=$this->db->prepare("SELECT 1 FROM resultados_finales_asignatura WHERE matricula_asignatura_id=?");
-            $save=$this->db->prepare("INSERT INTO resultados_finales_asignatura(matricula_asignatura_id,politica_version_id,resultado_academico_id,nota_final_ordinaria,nota_final_definitiva,oficial,calculado_at,oficializado_at,oficializado_por_usuario_id) VALUES (?,?,?,?,?,1,NOW(),NOW(),?)");
+            $save=$this->db->prepare("INSERT INTO resultados_finales_asignatura(matricula_asignatura_id,politica_version_id,resultado_academico_id,nota_final_ordinaria,nota_final_definitiva,oficial,calculado_at,oficializado_at,oficializado_por_usuario_id) VALUES (?,?,?,?,?,?,NOW(),IF(?=1,NOW(),NULL),?)");
             foreach($students as $s) {
                 $id=$s['matricula_asignatura_id']; $sum=0;
                 $existing->execute([$id]); if($existing->fetchColumn()) throw new RuntimeException('Ya existe resultado final; no se sobrescribe.');
@@ -48,8 +48,13 @@ final class FinalResultRepository
                 }
                 $note=(int)round($sum/100,0,PHP_ROUND_HALF_UP);
                 try {$result=AcademicResultPolicy::evaluate($note,null,$rules);} catch(\DomainException $e){throw new RuntimeException($e->getMessage());}
-                if($result['definitiva']===null) throw new RuntimeException('La gestión de supletorios aún no está habilitada.');
-                $save->execute([$id,$version,$catalog[$result['estado']],$note/100,$result['definitiva']/100,$actor]);
+                $official=$result['definitiva']!==null?1:0;
+                $save->execute([$id,$version,$catalog[$result['estado']],$note/100,$official?$result['definitiva']/100:null,$official,$official,$official?$actor:null]);
+                if(!$official) {
+                    $state=$this->db->query("SELECT id FROM estados_supletorio WHERE codigo='PENDIENTE'")->fetchColumn();
+                    if(!$state) throw new RuntimeException('Catálogo de supletorios incompleto.');
+                    $this->db->prepare("INSERT INTO supletorios(matricula_asignatura_id,estado_supletorio_id,nota_habilitante,registrado_por_usuario_id) VALUES (?,?,?,?)")->execute([$id,$state,$note/100,$actor]);
+                }
             }
             $this->db->commit(); return count($students);
         } finally {if($this->db->inTransaction()) $this->db->rollBack();}
