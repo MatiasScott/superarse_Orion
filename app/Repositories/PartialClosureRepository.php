@@ -9,7 +9,7 @@ final class PartialClosureRepository
     public function __construct(private PDO $db) {}
     public function rows(int $section): array
     {
-        $q=$this->db->prepare("SELECT p.id,p.nombre,COALESCE(e.codigo,'ABIERTO') AS estado,COALESCE(e.permite_cambios_ordinarios,1) AS editable,c.fecha_cierre,c.observacion FROM seccion_esquema_evaluacion se JOIN parciales_evaluacion p ON p.esquema_version_id=se.esquema_version_id AND p.activo=1 LEFT JOIN cierres_parciales_seccion c ON c.seccion_id=se.seccion_id AND c.parcial_id=p.id LEFT JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_id WHERE se.seccion_id=? ORDER BY p.orden_visual");
+        $q=$this->db->prepare("SELECT p.id,p.nombre,p.ponderacion_nota_final,COALESCE(e.codigo,'ABIERTO') AS estado,COALESCE(e.permite_cambios_ordinarios,1) AS editable,c.fecha_cierre,c.observacion FROM seccion_esquema_evaluacion se JOIN parciales_evaluacion p ON p.esquema_version_id=se.esquema_version_id AND p.activo=1 LEFT JOIN cierres_parciales_seccion c ON c.seccion_id=se.seccion_id AND c.parcial_id=p.id LEFT JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_id WHERE se.seccion_id=? ORDER BY p.orden_visual");
         $q->execute([$section]); return $q->fetchAll(PDO::FETCH_ASSOC);
     }
     public function change(int $section,int $partial,int $actor,bool $reopen,string $reason): void
