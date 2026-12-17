@@ -104,8 +104,22 @@ foreach($columns as $p) {
 <?php foreach($closures??[] as $cl): $op=$officialMap[$student['matricula_asignatura_id']][$cl['id']]??null; $weights+=(float)$cl['ponderacion_nota_final']; if(!$op || $cl['estado']!=='CERRADO') $ready=false; else $sum+=(float)$op['aporte_nota_final']; ?>
 <td><?=$op?$h($op['nota_parcial']):'Pendiente'?></td><?php endforeach; ?>
 <?php $ready=$ready && abs($weights-100)<0.00001 && $sum>=0 && $sum<=10; ?>
-<td><strong><?=$ready?$h(number_format(round($sum,2,PHP_ROUND_HALF_UP),2,'.','')):'Pendiente'?></strong></td><?php $fr=$finalMap[$student['matricula_asignatura_id']]??null; ?><td><?=$fr && $fr['oficial']?$h($fr['nota_final_definitiva']??'Pendiente'):'Pendiente'?></td><td><?=$fr && $fr['oficial']?$h($fr['codigo']).' · Oficial':($ready?'Parciales consolidados':'Pendiente de consolidación')?></td></tr>
+<td><strong><?=$ready?$h(number_format(round($sum,2,PHP_ROUND_HALF_UP),2,'.','')):'Pendiente'?></strong></td><?php $fr=$finalMap[$student['matricula_asignatura_id']]??null; ?><td><?=$fr && $fr['oficial']?$h($fr['nota_final_definitiva']??'Pendiente'):'Pendiente'?></td><td><?=$fr && $fr['oficial']?$h($fr['codigo']).' · Oficial':($fr?$h($fr['codigo']).' · Pendiente de oficialización':($ready?'Parciales consolidados':'Pendiente de consolidación'))?></td></tr>
 <?php endforeach; ?></tbody></table></div></section>
+<section class="card" style="margin-top:1rem"><h2>Exámenes supletorios</h2>
+<p>La aprobación del examen se evalúa con la política original del estudiante. La nota definitiva al aprobar es 7.00 en la política piloto.</p>
+<?php $examNames=[]; foreach($enrollments as $student) $examNames[$student['matricula_asignatura_id']]=$student['estudiante']; ?>
+<?php if(empty($supplementary)): ?><p>No existen supletorios registrados en esta sección.</p><?php else: ?>
+<div class="table-scroll"><table><thead><tr><th>Estudiante</th><th>Ordinaria</th><th>Mínimo requerido</th><th>Examen</th><th>Estado</th><th>Definitiva</th><th>Registro</th></tr></thead><tbody>
+<?php foreach($supplementary as $exam): $eid=(int)$exam['matricula_asignatura_id']; ?>
+<tr><td><?=$h($examNames[$eid]??('Matrícula #'.$eid))?></td><td><?=$h($exam['nota_final_ordinaria'])?></td><td><?=$h($exam['nota_minima_supletorio']??'Sin regla')?></td><td><?=$h($exam['nota_supletorio']??'Pendiente')?></td><td><?=$h($exam['estado'])?><?=$exam['oficial']?' · Oficial':''?></td><td><?=$h($exam['nota_final_definitiva']??'Pendiente')?></td><td>
+<?php if(($canRecordExam??false) && isset($examNames[$eid]) && !$exam['oficial'] && $exam['nota_supletorio']===null && $exam['nota_minima_supletorio']!==null && in_array($exam['estado'],['PENDIENTE','PROGRAMADO'],true)): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Registrar examen? No podrá modificarse por esta vía.');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="id" value="<?=(int)$sectionId?>"><input type="hidden" name="record_exam" value="1"><input type="hidden" name="enrollment" value="<?=$eid?>">
+<label>Nota <input type="number" name="exam_note" min="0" max="10" step="0.01" required></label>
+<label>Observación <input name="exam_reason" maxlength="500" required></label><button class="btn btn-primary" type="submit">Registrar examen</button></form>
+<?php else: ?><?=$h($exam['fecha_rendida']??'—')?><?php endif; ?></td></tr>
+<?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 <section class="card" style="margin-top:1rem"><h2>Cierre de parciales</h2><p>El cierre consolida el resultado oficial del parcial; la reapertura invalida su oficialidad.</p>
 <?php foreach($closures??[] as $cl): ?><div style="padding:12px;border-bottom:1px solid #ddd"><strong><?=$h($cl['nombre'])?> · <?=$h($cl['estado'])?></strong>
 <?php if(($cl['editable'] && $canClose)||(!$cl['editable'] && $canReopen && empty($finalMap))): ?>
