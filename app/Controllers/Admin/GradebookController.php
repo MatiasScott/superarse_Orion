@@ -42,8 +42,10 @@ final class GradebookController
         }
         $q=Container::get(Database::class)->connection()->prepare("SELECT r.matricula_asignatura_id,r.nota_final_definitiva,r.oficial,c.codigo FROM resultados_finales_asignatura r JOIN matricula_asignaturas ma ON ma.id=r.matricula_asignatura_id LEFT JOIN resultados_academicos_catalogo c ON c.id=r.resultado_academico_id WHERE ma.seccion_id=?");
         $q->execute([$id]); $finalResults=$q->fetchAll(\PDO::FETCH_ASSOC);
+        $q=Container::get(Database::class)->connection()->prepare("SELECT s.matricula_asignatura_id,s.nota_supletorio,s.fecha_rendida,f.nota_final_ordinaria,f.nota_final_definitiva,f.oficial,es.codigo AS estado,r.nota_minima_supletorio FROM supletorios s JOIN matricula_asignaturas ma ON ma.id=s.matricula_asignatura_id JOIN resultados_finales_asignatura f ON f.matricula_asignatura_id=ma.id JOIN estados_supletorio es ON es.id=s.estado_supletorio_id LEFT JOIN reglas_resultado_academico r ON r.politica_version_id=f.politica_version_id AND r.activo=1 AND f.nota_final_ordinaria BETWEEN r.nota_minima AND r.nota_maxima WHERE ma.seccion_id=? ORDER BY ma.id");
+        $q->execute([$id]); $supplementary=$q->fetchAll(\PDO::FETCH_ASSOC);
         View::render('admin/academico/evaluacion/gradebook',[ 
-            'finalResults'=>$finalResults,'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
+            'supplementary'=>$supplementary,'canRecordExam'=>$id===2257 && $this->allowed('cerrar') && $this->allowed('registrar'),'finalResults'=>$finalResults,'pendingCorrections'=>$pendingCorrections,'corrections'=>$corrections,'canCorrect'=>$id===2257 && $this->allowed('moodle.exportar'),'syncRuns'=>$runs,'syncSettings'=>$syncSettings,'canConfigure'=>$this->allowed('moodle.importar') && $this->allowed('moodle.exportar'),
             'closures'=>(new \App\Repositories\PartialClosureRepository(Container::get(Database::class)->connection()))->rows($id),'canClose'=>$id===2257 && $this->allowed('cerrar'),'canReopen'=>$id===2257 && $this->allowed('reabrir'),
             'title'=>'Recursos evaluables','sectionId'=>$id,'parameters'=>$this->repo()->parameters($id),
             'officialPartials'=>$this->repo()->officialPartials($id),'enrollments'=>$this->repo()->enrollmentRows($id),'grades'=>$this->repo()->gradeRows($id),
@@ -57,6 +59,12 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('record_exam')==='1') {
+                if($id!==2257 || !$this->allowed('cerrar') || !$this->allowed('registrar')) Response::abort(403,'Sin autorización para registrar supletorios.');
+                (new \App\Repositories\SupplementaryExamRepository(Container::get(Database::class)->connection()))->record($id,(int)$r->input('enrollment'),(int)Session::get('auth_user')['id'],(string)$r->input('exam_note'),(string)$r->input('exam_reason'));
+                Session::set('gradebook_notice','Examen supletorio registrado.');
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if($r->input('finalize_results')==='1') {
                 if(!$this->allowed('cerrar') || $id!==2257) Response::abort(403,'Sin autorización de oficialización.');
                 $count=(new \App\Repositories\FinalResultRepository(Container::get(Database::class)->connection()))->finalize($id,(int)Session::get('auth_user')['id']);
