@@ -22,6 +22,10 @@ final class PartialClosureRepository
             $this->db->beginTransaction();
             $q=$this->db->prepare("SELECT id FROM secciones WHERE id=? AND codigo='ORION-TEST-NOTAS' AND activo=1 AND deleted_at IS NULL FOR UPDATE");
             $q->execute([$section]); if(!$q->fetchColumn()) throw new RuntimeException('Sección piloto no disponible.');
+            if($reopen) {
+                $q=$this->db->prepare("SELECT 1 FROM resultados_finales_asignatura r JOIN matricula_asignaturas ma ON ma.id=r.matricula_asignatura_id WHERE ma.seccion_id=? LIMIT 1");
+                $q->execute([$section]); if($q->fetchColumn()) throw new RuntimeException('Existe resultado final. Requiere procedimiento de rectificación oficial.');
+            }
             $q=$this->db->prepare("SELECT p.ponderacion_nota_final FROM seccion_esquema_evaluacion se JOIN parciales_evaluacion p ON p.esquema_version_id=se.esquema_version_id AND p.activo=1 WHERE se.seccion_id=? AND se.bloqueado=1 AND p.id=? FOR UPDATE");
             $q->execute([$section,$partial]); $partialWeight=$q->fetchColumn(); if($partialWeight===false) throw new RuntimeException('Parcial ajeno al esquema bloqueado.');
             $q=$this->db->prepare("SELECT c.id,c.estado_cierre_id,e.codigo FROM cierres_parciales_seccion c JOIN estados_cierre_parcial e ON e.id=c.estado_cierre_id WHERE c.seccion_id=? AND c.parcial_id=? FOR UPDATE");
