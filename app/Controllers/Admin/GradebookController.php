@@ -55,6 +55,12 @@ final class GradebookController
         if(!Csrf::validate((string)$r->input('_csrf'))) Response::abort(419,'CSRF inválido.');
         $id=(int)$r->input('id');
         try {
+            if($r->input('finalize_results')==='1') {
+                if(!$this->allowed('cerrar') || $id!==2257) Response::abort(403,'Sin autorización de oficialización.');
+                $count=(new \App\Repositories\FinalResultRepository(Container::get(Database::class)->connection()))->finalize($id,(int)Session::get('auth_user')['id']);
+                Session::set('gradebook_notice','Resultados finales oficializados: '.$count);
+                Response::redirect('/admin/academico/evaluacion/recursos?id='.$id);
+            }
             if(in_array($r->input('partial_action'),['close','reopen'],true)) {
                 $reopen=$r->input('partial_action')==='reopen';
                 if(!$this->allowed($reopen?'reabrir':'cerrar')) Response::abort(403,'Sin autorización de cierre.');
