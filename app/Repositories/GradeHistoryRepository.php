@@ -15,6 +15,37 @@ final class GradeHistoryRepository
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function sections(array $filters, bool $includeArchived = false): array
+    {
+        $sql = "SELECT s.id,s.codigo,s.nombre,s.fecha_apertura,s.fecha_cierre,
+            p.nombre AS periodo,o.nombre AS oferta,o.periodo_academico_id,
+            o.carrera_id,o.sede_id,o.modalidad_academica_id,s.malla_asignatura_id,
+            es.codigo AS estado
+            FROM secciones s JOIN estados_seccion es ON es.id=s.estado_seccion_id
+            JOIN ofertas_academicas o ON o.id=s.oferta_academica_id
+            JOIN periodos_academicos p ON p.id=o.periodo_academico_id
+            WHERE s.deleted_at IS NULL";
+        $args = [];
+        if (!$includeArchived) {
+            $sql .= " AND s.activo=1 AND es.codigo IN ('ABIERTA','EN_CURSO','BORRADOR')
+                AND (s.fecha_cierre IS NULL OR s.fecha_cierre>NOW())";
+        }
+        $columns = [
+            'periodo'=>'o.periodo_academico_id','carrera'=>'o.carrera_id',
+            'sede'=>'o.sede_id','modalidad'=>'o.modalidad_academica_id',
+            'asignatura'=>'s.malla_asignatura_id'
+        ];
+        foreach ($columns as $key=>$column) {
+            $value = $filters[$key] ?? null;
+            if ($value === null || $value === '') continue;
+            $id = filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if ($id === false) throw new \InvalidArgumentException('Filtro inválido: '.$key);
+            $sql .= " AND ".$column."=?";
+            $args[] = $id;
+        }
+        return $this->rows($sql." ORDER BY p.fecha_inicio DESC,o.nombre,s.nombre,s.id",$args);
+    }
+
     // Authorization and section scope must be enforced by the calling controller.
     public function sectionReport(int $section, bool $includeArchived = false): array
     {
