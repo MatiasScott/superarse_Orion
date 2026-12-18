@@ -1,0 +1,68 @@
+<?php
+declare(strict_types=1);
+namespace App\Repositories;
+
+use PDO;
+
+final class GradeHistoryRepository
+{
+    public function __construct(private PDO $db) {}
+
+    private function rows(string $sql, array $args): array
+    {
+        $q = $this->db->prepare($sql);
+        $q->execute($args);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    // Authorization and section scope must be enforced by the calling controller.
+    public function sectionReport(int $section, bool $includeArchived = false): array
+    {
+        if ($section <= 0) throw new \InvalidArgumentException('Sección inválida.');
+        $sections = $this->rows("SELECT s.id,s.activo,s.fecha_cierre,es.codigo AS estado
+            FROM secciones s JOIN estados_seccion es ON es.id=s.estado_seccion_id
+            WHERE s.id=? AND s.deleted_at IS NULL
+            AND (?=1 OR (s.activo=1 AND es.codigo IN ('ABIERTA','EN_CURSO','BORRADOR') AND (s.fecha_cierre IS NULL OR s.fecha_cierre>NOW())))", [$section,(int)$includeArchived]);
+        if (!$sections) throw new \DomainException('Sección no disponible para consulta.');
+
+        $students = $this->rows("SELECT ma.id AS matricula_asignatura_id,m.numero_matricula,
+            m.estudiante_carrera_id,ma.activo AS asignatura_activa,m.activo AS matricula_activa,
+            em.codigo AS estado_matricula,ema.codigo AS estado_asignatura,
+            CONCAT_WS(' ',pe.primer_apellido,pe.segundo_apellido,pe.primer_nombre,pe.segundo_nombre) AS estudiante
+            FROM matricula_asignaturas ma JOIN matriculas m ON m.id=ma.matricula_id
+            JOIN estudiante_carreras ec ON ec.id=m.estudiante_carrera_id
+            JOIN estudiantes e ON e.id=ec.estudiante_id JOIN personas pe ON pe.id=e.persona_id
+            JOIN estados_matricula em ON em.id=m.estado_matricula_id
+            JOIN estados_matricula_asignatura ema ON ema.id=ma.estado_matricula_asignatura_id
+            WHERE ma.seccion_id=? ORDER BY estudiante,m.numero_matricula,ma.id", [$section]);
+
+        $partials = $this->rows("SELECT p.id,p.nombre,p.ponderacion_nota_final
+            FROM seccion_esquema_evaluacion se JOIN parciales_evaluacion p ON p.esquema_version_id=se.esquema_version_id
+            WHERE se.seccion_id=? AND p.activo=1 ORDER BY p.orden_visual,p.id", [$section]);
+
+        $gradebook = new GradebookRepository($this->db);
+        $parameters = $gradebook->parameters($section);
+        $grades = [];
+        foreach ($gradebook->gradeRows($section) as $grade) {
+            $grades[$grade['matricula_asignatura_id']][$grade['recurso_id']] = $grade;
+        }
+        $officialPartials = [];
+        foreach ($gradebook->officialPartials($section) as $partial) {
+            $officialPartials[$partial['matricula_asignatura_id']][$partial['parcial_id']] = $partial;
+        }
+        $finals = [];
+        foreach ($this->rows("SELECT f.matricula_asignatura_id,f.nota_final_ordinaria,f.nota_supletorio,
+            f.nota_final_definitiva,f.oficial,f.politica_version_id,c.codigo AS estado
+            FROM resultados_finales_asignatura f
+            JOIN matricula_asignaturas ma ON ma.id=f.matricula_asignatura_id
+            LEFT JOIN resultados_academicos_catalogo c ON c.id=f.resultado_academico_id
+            WHERE ma.seccion_id=?", [$section]) as $final) {
+            $finals[$final['matricula_asignatura_id']] = $final;
+        }
+        return [
+            'section'=>$sections[0], 'students'=>$students, 'partials'=>$partials,
+            'parameters'=>$parameters, 'grades'=>$grades,
+            'officialPartials'=>$officialPartials, 'finals'=>$finals,
+        ];
+    }
+}
