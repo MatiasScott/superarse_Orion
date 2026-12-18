@@ -20,26 +20,25 @@ $rows = [['0000000001','Estudiante de prueba',9.125,'=1+1'],['0000000002','Estud
 $html = InstitutionalDocument::render('REPORTE DE PRUEBA - NO OFICIAL','<table><thead><tr><th>Estudiante</th><th>Nota</th></tr></thead><tbody><tr><td>Estudiante ficticio</td><td>9.125</td></tr></tbody></table>',['Estado'=>'Prueba técnica'],['Firmante de prueba'=>'Nombre ficticio']);
 $check(str_contains($html,'data:image/png;base64,'),'Logo PNG incorporado');
 foreach ([false,true] as $landscape) {
-    $pdf = DocumentExport::pdf($html,$landscape);
+    $pdf = DocumentExport::pdf($landscape ? InstitutionalDocument::render('REPORTE DE PRUEBA - NO OFICIAL','<table><thead><tr><th>Estudiante</th><th>Nota</th></tr></thead><tbody>'.str_repeat('<tr><td>Estudiante ficticio</td><td>9.125</td></tr>',100).'</tbody></table>',['Estado'=>'Prueba multipágina'],[],true) : $html,$landscape);
     $check(str_starts_with($pdf,'%PDF-') && str_contains(substr($pdf,-1024),'%%EOF'),'PDF '.($landscape?'horizontal':'vertical').' generado');
-    // Match the HTML page orientation to the PDF paper setting.
-    if ($landscape) {
-        $pdf = DocumentExport::pdf(InstitutionalDocument::render('REPORTE DE PRUEBA - NO OFICIAL','<p>Estudiante ficticio: 9.125</p>',[],[],true),true);
-    }
     $path = $dir.DIRECTORY_SEPARATOR.($landscape?'horizontal':'vertical').'.pdf';
     $check(file_put_contents($path,$pdf)===strlen($pdf),'PDF guardado');
 }
-$bytes = DocumentExport::xlsx($headers,$rows);
+$bytes = DocumentExport::xlsx($headers,$rows,'REPORTE DE PRUEBA - NO OFICIAL',['Estado'=>'Prueba técnica'],[2=>'0.000']);
 $path = $dir.DIRECTORY_SEPARATOR.'reporte.xlsx';
 $check(file_put_contents($path,$bytes)===strlen($bytes),'XLSX guardado');
 $book = IOFactory::load($path);
 try {
     $sheet = $book->getActiveSheet();
-    $check($sheet->getCell('A2')->getValue()==='0000000001','Identificación conserva ceros');
-    $check($sheet->getCell('C2')->getDataType()===DataType::TYPE_NUMERIC && (float)$sheet->getCell('C2')->getValue()===9.125,'Precisión numérica de tres decimales');
-    $check($sheet->getCell('D2')->getDataType()===DataType::TYPE_STRING && $sheet->getCell('D2')->getValue()==='=1+1','Texto no se convierte en fórmula');
-    $check($sheet->getCell('C3')->getValue()===null,'Nota ausente conserva vacío');
-    $check($sheet->getCell('C4')->getDataType()===DataType::TYPE_NUMERIC && (float)$sheet->getCell('C4')->getValue()===0.0,'Nota cero distinta de vacío');
+    $check(count($sheet->getDrawingCollection())===1,'Logo Excel incorporado');
+    $check($sheet->getFreezePane()==='A6','Encabezado inmovilizado');
+    $check($sheet->getStyle('C6')->getNumberFormat()->getFormatCode()==='0.000','Formato de tres decimales');
+    $check($sheet->getCell('A6')->getValue()==='0000000001','Identificación conserva ceros');
+    $check($sheet->getCell('C6')->getDataType()===DataType::TYPE_NUMERIC && (float)$sheet->getCell('C6')->getValue()===9.125,'Precisión numérica de tres decimales');
+    $check($sheet->getCell('D6')->getDataType()===DataType::TYPE_STRING && $sheet->getCell('D6')->getValue()==='=1+1','Texto no se convierte en fórmula');
+    $check($sheet->getCell('C7')->getValue()===null,'Nota ausente conserva vacío');
+    $check($sheet->getCell('C8')->getDataType()===DataType::TYPE_NUMERIC && (float)$sheet->getCell('C8')->getValue()===0.0,'Nota cero distinta de vacío');
 } finally { $book->disconnectWorksheets(); }
 echo "Archivos de prueba (eliminar después de revisar): $dir\n";
 echo "PRUEBA FUNCIONAL COMPLETADA\n";
