@@ -19,14 +19,19 @@ final class GradeHistoryRepository
     public function sectionReport(int $section, bool $includeArchived = false): array
     {
         if ($section <= 0) throw new \InvalidArgumentException('Sección inválida.');
-        $sections = $this->rows("SELECT s.id,s.activo,s.fecha_cierre,es.codigo AS estado
+        $sections = $this->rows("SELECT s.id,s.codigo,s.nombre,s.activo,s.fecha_apertura,s.fecha_cierre,es.codigo AS estado,
+            o.periodo_academico_id,o.carrera_id,o.sede_id,o.modalidad_academica_id,s.malla_asignatura_id,
+            p.nombre AS periodo,o.nombre AS oferta
+            
             FROM secciones s JOIN estados_seccion es ON es.id=s.estado_seccion_id
+            JOIN ofertas_academicas o ON o.id=s.oferta_academica_id
+            JOIN periodos_academicos p ON p.id=o.periodo_academico_id
             WHERE s.id=? AND s.deleted_at IS NULL
             AND (?=1 OR (s.activo=1 AND es.codigo IN ('ABIERTA','EN_CURSO','BORRADOR') AND (s.fecha_cierre IS NULL OR s.fecha_cierre>NOW())))", [$section,(int)$includeArchived]);
         if (!$sections) throw new \DomainException('Sección no disponible para consulta.');
 
         $students = $this->rows("SELECT ma.id AS matricula_asignatura_id,m.numero_matricula,
-            m.estudiante_carrera_id,ma.activo AS asignatura_activa,m.activo AS matricula_activa,
+            m.estudiante_carrera_id,pe.numero_identificacion AS identificacion,pe.tipo_identificacion_id,ma.activo AS asignatura_activa,m.activo AS matricula_activa,
             em.codigo AS estado_matricula,ema.codigo AS estado_asignatura,
             CONCAT_WS(' ',pe.primer_apellido,pe.segundo_apellido,pe.primer_nombre,pe.segundo_nombre) AS estudiante
             FROM matricula_asignaturas ma JOIN matriculas m ON m.id=ma.matricula_id
