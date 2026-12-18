@@ -110,9 +110,14 @@ foreach($columns as $p) {
 <p>La aprobación del examen se evalúa con la política original del estudiante. La nota definitiva al aprobar es 7.00 en la política piloto.</p>
 <?php $examNames=[]; foreach($enrollments as $student) $examNames[$student['matricula_asignatura_id']]=$student['estudiante']; ?>
 <?php if(empty($supplementary)): ?><p>No existen supletorios registrados en esta sección.</p><?php else: ?>
-<div class="table-scroll"><table><thead><tr><th>Estudiante</th><th>Ordinaria</th><th>Mínimo requerido</th><th>Examen</th><th>Estado</th><th>Definitiva</th><th>Registro</th></tr></thead><tbody>
+<div class="table-scroll"><table><thead><tr><th>Estudiante</th><th>Ordinaria</th><th>Mínimo requerido</th><th>Fecha programada</th><th>Examen</th><th>Estado</th><th>Definitiva</th><th>Registro</th></tr></thead><tbody>
 <?php foreach($supplementary as $exam): $eid=(int)$exam['matricula_asignatura_id']; ?>
-<tr><td><?=$h($examNames[$eid]??('Matrícula #'.$eid))?></td><td><?=$h($exam['nota_final_ordinaria'])?></td><td><?=$h($exam['nota_minima_supletorio']??'Sin regla')?></td><td><?=$h($exam['nota_supletorio']??'Pendiente')?></td><td><?=$h($exam['estado'])?><?=$exam['oficial']?' · Oficial':''?></td><td><?=$h($exam['nota_final_definitiva']??'Pendiente')?></td><td>
+<tr><td><?=$h($examNames[$eid]??('Matrícula #'.$eid))?></td><td><?=$h($exam['nota_final_ordinaria'])?></td><td><?=$h($exam['nota_minima_supletorio']??'Sin regla')?></td><td><?=$h($exam['fecha_programada']??'Sin programar')?></td><td><?=$h($exam['nota_supletorio']??'Pendiente')?></td><td><?=$h($exam['estado'])?><?=$exam['oficial']?' · Oficial':''?></td><td><?=$h($exam['nota_final_definitiva']??'Pendiente')?></td><td>
+<?php if(($canRecordExam??false) && isset($examNames[$eid]) && !$exam['oficial'] && $exam['nota_supletorio']===null && $exam['estado']==='PENDIENTE' && $exam['nota_minima_supletorio']!==null): ?>
+<form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Confirmar fecha del examen?');">
+<input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="id" value="<?=(int)$sectionId?>"><input type="hidden" name="schedule_exam" value="1"><input type="hidden" name="enrollment" value="<?=$eid?>">
+<label>Fecha y hora (hora del servidor) <input type="datetime-local" name="exam_date" required></label><button class="btn btn-primary" type="submit">Programar examen</button></form>
+<?php endif; ?>
 <?php if(($canRecordExam??false) && isset($examNames[$eid]) && !$exam['oficial'] && $exam['nota_supletorio']===null && $exam['nota_minima_supletorio']!==null && in_array($exam['estado'],['PENDIENTE','PROGRAMADO'],true)): ?>
 <form method="post" action="<?=$h($u)?>/admin/academico/evaluacion/recursos/crear" onsubmit="return confirm('¿Registrar examen? No podrá modificarse por esta vía.');">
 <input type="hidden" name="_csrf" value="<?=$h(\App\Core\Csrf::token())?>"><input type="hidden" name="id" value="<?=(int)$sectionId?>"><input type="hidden" name="record_exam" value="1"><input type="hidden" name="enrollment" value="<?=$eid?>">
