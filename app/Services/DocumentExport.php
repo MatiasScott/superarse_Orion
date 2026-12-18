@@ -44,7 +44,7 @@ final class DocumentExport
                 }
             };
             $last = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
-            $sheet->getSheetView()->setShowGridLines(false);
+            $sheet->setShowGridLines(false);
             $sheet->mergeCells('A1:'.$last.'1');
             $sheet->setCellValueExplicit('A1', $title, DataType::TYPE_STRING);
             $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16);
