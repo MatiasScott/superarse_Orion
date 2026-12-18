@@ -8,7 +8,9 @@ final class GradeHistoryReport
     {
         $headers = ['Identificación','Estudiante','Matrícula','Estado asignatura'];
         $columns = [];
+        $groups = [];
         foreach ($report['partials'] as $partial) {
+            $start = count($headers);
             foreach ($report['parameters'] as $parameter) {
                 if ((int)$parameter['parcial_id'] !== (int)$partial['id']) continue;
                 $headers[] = $partial['nombre'].' / '.$parameter['nombre'].' ('.$parameter['ponderacion_parcial'].'%)';
@@ -16,6 +18,7 @@ final class GradeHistoryReport
             }
             $headers[] = $partial['nombre'].' oficial ('.$partial['ponderacion_nota_final'].'%)';
             $columns[] = ['partial',$partial['id']];
+            $groups[] = ['label'=>$partial['nombre'].' ('.$partial['ponderacion_nota_final'].'%)','indices'=>range($start,count($headers)-1)];
         }
         foreach (['nota_final_ordinaria'=>'Promedio ordinario','nota_supletorio'=>'Supletorio','nota_final_definitiva'=>'Nota definitiva'] as $key=>$label) {
             $headers[] = $label;
@@ -23,6 +26,7 @@ final class GradeHistoryReport
         }
         $headers[] = 'Resultado';
         $headers[] = 'Oficialización';
+        $groups[] = ['label'=>'Resultados finales','indices'=>range(count($headers)-5,count($headers)-1)];
         $formats = [];
         foreach ($columns as $i=>$column) $formats[$i+4] = '0.000#';
         $rows = [];
@@ -44,13 +48,13 @@ final class GradeHistoryReport
         }
         $section = $report['section'];
         $metadata = ['Período'=>$section['periodo'],'Oferta'=>$section['oferta'],'Curso'=>$section['nombre'],'Código'=>$section['codigo'],'Apertura'=>$section['fecha_apertura'] ?? 'No registrada','Cierre'=>$section['fecha_cierre'] ?? 'No registrado'];
-        return compact('headers','rows','formats','metadata');
+        return compact('headers','rows','formats','metadata','groups');
     }
 
     public static function xlsx(array $report): string
     {
         $m = self::matrix($report);
-        return DocumentExport::xlsx($m['headers'],$m['rows'],'HISTÓRICO DE NOTAS',$m['metadata'],$m['formats']);
+        return DocumentExport::xlsx($m['headers'],$m['rows'],'HISTÓRICO DE NOTAS',$m['metadata'],$m['formats'], ['widths'=>[0=>18,1=>38,2=>18,3=>22], 'numericWidth'=>15,'freezeColumn'=>'C']);
     }
 
     public static function pdf(array $report): string
@@ -59,9 +63,11 @@ final class GradeHistoryReport
         $escape = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         // Split wide reports into tables with repeated student identity columns.
         $body = '<p>Reporte de consulta. No constituye certificación académica.</p>';
-        $indices = range(4,count($m['headers'])-1);
-        foreach (array_chunk($indices,8) as $part=>$chunk) {
-            if ($part > 0) $body .= '<div style="page-break-before:always"></div>';
+        $part = 0;
+        foreach ($m['groups'] as $group) {
+          foreach (array_chunk($group['indices'],10) as $chunk) {
+            if ($part++ > 0) $body .= '<div style="page-break-before:always"></div>';
+            $body .= '<h3>'.$escape($group['label']).'</h3>';
             $cols = array_merge([0,1,2,3],$chunk);
             $body .= '<table style="font-size:8pt"><thead><tr>';
             foreach ($cols as $i) $body .= '<th>'.$escape($m['headers'][$i]).'</th>';
@@ -70,12 +76,13 @@ final class GradeHistoryReport
                 $body .= '<tr>';
                 foreach ($cols as $i) {
                     $value = $row[$i];
-                    if ($value !== null && isset($m['formats'][$i])) $value = rtrim(rtrim(number_format($value,4,'.',''),'0'),'.');
+                    if ($value !== null && isset($m['formats'][$i])) $value = (abs($value-round($value,3))>0.0000001 ? number_format($value,4,'.','') : number_format($value,3,'.',''));
                     $body .= '<td>'.$escape($value ?? '').'</td>';
                 }
                 $body .= '</tr>';
             }
             $body .= '</tbody></table>';
+          }
         }
         return DocumentExport::pdf(InstitutionalDocument::render('HISTÓRICO DE NOTAS',$body,$m['metadata'],[],true),true);
     }
