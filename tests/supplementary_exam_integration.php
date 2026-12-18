@@ -30,6 +30,26 @@ foreach([['5.25','10.00','9.99'],['5.75','9.00','8.99'],['6.25','8.00','7.99'],[
         $db->exec("DELETE FROM resultados_finales_asignatura");
         $db->prepare("INSERT INTO resultados_finales_asignatura(matricula_asignatura_id,politica_version_id,resultado_academico_id,nota_final_ordinaria,oficial) VALUES (16785,?,?,?,0)")->execute([$v,$cat,$ordinary]);
         $db->prepare("INSERT INTO supletorios(matricula_asignatura_id,estado_supletorio_id,nota_habilitante) VALUES (16785,?,?)")->execute([$state,$ordinary]);
+        $future=$db->query("SELECT DATE_FORMAT(NOW()+INTERVAL 1 DAY,'%Y-%m-%dT%H:%i')")->fetchColumn();
+        $past=$db->query("SELECT DATE_FORMAT(NOW()-INTERVAL 1 DAY,'%Y-%m-%dT%H:%i')")->fetchColumn();
+        foreach([$past,'2026-02-30T10:00'] as $invalid) {
+            $blocked=false;
+            try {$repo->schedule(2257,16785,1,$invalid);} catch(RuntimeException $e) {
+                if(!in_array($e->getMessage(),['Fecha de examen inválida.','La fecha debe ser futura según el reloj de MySQL.'],true)) throw $e;
+                $blocked=true;
+            }
+            if(!$blocked) throw new RuntimeException('Fecha inválida aceptada.');
+        }
+        $repo->schedule(2257,16785,1,$future);
+        $scheduled=$db->query("SELECT s.fecha_programada,s.registrado_por_usuario_id,e.codigo FROM supletorios s JOIN estados_supletorio e ON e.id=s.estado_supletorio_id")->fetch(PDO::FETCH_ASSOC);
+        if($scheduled['codigo']!=='PROGRAMADO' || $scheduled['fecha_programada']!==str_replace('T',' ',$future).':00' || (int)$scheduled['registrado_por_usuario_id']!==1) throw new RuntimeException('Programación incorrecta.');
+        $blocked=false;
+        try {$repo->schedule(2257,16785,1,$future);} catch(RuntimeException $e) {
+            if($e->getMessage()!=='No existe examen pendiente de programación.') throw $e;
+            $blocked=true;
+        }
+        if(!$blocked) throw new RuntimeException('Programación duplicada permitida.');
+        echo "[OK] Programación, fecha pasada, fecha inválida y duplicado: $ordinary / $exam\n";
         $repo->record(2257,16785,1,$exam,'Prueba aislada');
         $f=$db->query("SELECT f.*,c.codigo FROM resultados_finales_asignatura f JOIN resultados_academicos_catalogo c ON c.id=f.resultado_academico_id")->fetch(PDO::FETCH_ASSOC);
         $s=$db->query("SELECT s.*,e.codigo FROM supletorios s JOIN estados_supletorio e ON e.id=s.estado_supletorio_id")->fetch(PDO::FETCH_ASSOC);
