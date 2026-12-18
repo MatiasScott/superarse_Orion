@@ -68,6 +68,28 @@ final class DocumentExport
                 $sheet->setCellValueExplicit('A'.$headerRow, (string)$label.': '.(string)$value, DataType::TYPE_STRING);
                 $headerRow++;
             }
+            $groupRow = null;
+            if (!empty($layout['groups'])) {
+                $groupRow = $headerRow++;
+                foreach ($layout['groups'] as $group) {
+                    $indices = $group['indices'];
+                    if (!$indices) continue;
+                    $first = min($indices)+1;
+                    $end = max($indices)+1;
+                    if ($first < 1 || $end > count($headers) || count($indices) !== $end-$first+1) {
+                        throw new \InvalidArgumentException('Grupo de columnas inválido.');
+                    }
+                    $left = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first).$groupRow;
+                    $right = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($end).$groupRow;
+                    if ($left !== $right) $sheet->mergeCells($left.':'.$right);
+                    $sheet->setCellValueExplicit($left,(string)$group['label'],DataType::TYPE_STRING);
+                }
+                $style = $sheet->getStyle('A'.$groupRow.':'.$last.$groupRow);
+                $style->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+                $style->getFill()->setFillType('solid')->getStartColor()->setRGB('12516F');
+                $style->getAlignment()->setHorizontal('center')->setWrapText(true);
+                $sheet->getRowDimension($groupRow)->setRowHeight(28);
+            }
             $write($headers, $headerRow);
             $row = $headerRow + 1;
             foreach ($rows as $values) {
@@ -91,7 +113,7 @@ final class DocumentExport
             if (isset($layout['numericWidth'])) $sheet->getRowDimension($headerRow)->setRowHeight(60);
             $sheet->setAutoFilter('A'.$headerRow.':'.$last.max($headerRow,$row-1));
             $sheet->getPageSetup()->setOrientation('landscape')->setPaperSize(9)->setFitToWidth(1)->setFitToHeight(0);
-            $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($headerRow,$headerRow);
+            $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($groupRow ?? $headerRow,$headerRow);
             (new Xlsx($book))->save($file);
             $bytes = file_get_contents($file);
             if ($bytes === false) throw new \RuntimeException('No se pudo leer el XLSX.');
