@@ -7,6 +7,25 @@ use RuntimeException;
 final class SupplementaryExamRepository
 {
     public function __construct(private PDO $db) {}
+    public function schedule(int $section,int $enrollment,int $actor,string $date): void
+    {
+        $parsed=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$date);
+        if($section!==2257 || $actor<1 || $enrollment<1 || !$parsed || $parsed->format('Y-m-d\TH:i')!==$date) throw new RuntimeException('Fecha de examen inválida.');
+        $this->db->beginTransaction();
+        try {
+            $q=$this->db->prepare("SELECT id FROM secciones WHERE id=? AND codigo='ORION-TEST-NOTAS' AND activo=1 AND deleted_at IS NULL FOR UPDATE");
+            $q->execute([$section]); if(!$q->fetchColumn()) throw new RuntimeException('Sección piloto no disponible.');
+            $q=$this->db->prepare("SELECT s.id FROM supletorios s JOIN matricula_asignaturas ma ON ma.id=s.matricula_asignatura_id JOIN resultados_finales_asignatura f ON f.matricula_asignatura_id=ma.id JOIN estados_supletorio e ON e.id=s.estado_supletorio_id JOIN resultados_academicos_catalogo c ON c.id=f.resultado_academico_id WHERE ma.id=? AND ma.seccion_id=? AND e.codigo='PENDIENTE' AND s.nota_supletorio IS NULL AND f.nota_supletorio IS NULL AND f.oficial=0 AND c.codigo='HABILITADO_SUPLETORIO' FOR UPDATE");
+            $q->execute([$enrollment,$section]); $id=$q->fetchColumn();
+            if(!$id) throw new RuntimeException('No existe examen pendiente de programación.');
+            $q=$this->db->prepare("SELECT ? > NOW()");
+            $q->execute([$parsed->format('Y-m-d H:i:s')]); if(!(int)$q->fetchColumn()) throw new RuntimeException('La fecha debe ser futura según el reloj de MySQL.');
+            $state=$this->db->query("SELECT id FROM estados_supletorio WHERE codigo='PROGRAMADO' AND activo=1")->fetchColumn();
+            if(!$state) throw new RuntimeException('Estado PROGRAMADO no disponible.');
+            $this->db->prepare("UPDATE supletorios SET estado_supletorio_id=?,fecha_programada=?,registrado_por_usuario_id=? WHERE id=?")->execute([$state,$parsed->format('Y-m-d H:i:s'),$actor,$id]);
+            $this->db->commit();
+        } finally {if($this->db->inTransaction()) $this->db->rollBack();}
+    }
     public function record(int $section,int $enrollment,int $actor,string $note,string $reason): void
     {
         $reason=trim($reason);
