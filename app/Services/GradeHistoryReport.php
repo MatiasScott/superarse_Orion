@@ -4,6 +4,19 @@ namespace App\Services;
 
 final class GradeHistoryReport
 {
+    private static function label(string $code): string
+    {
+        return match ($code) {
+            'EN_CURSO'=>'En curso',
+            'MATRICULADA'=>'Matriculada',
+            'APROBADO'=>'Aprobado',
+            'REPROBADO_SIN_SUPLETORIO'=>'Reprobado sin supletorio',
+            'REPROBADO_SUPLETORIO'=>'Reprobado en supletorio',
+            'HABILITADO_SUPLETORIO'=>'Habilitado para supletorio',
+            default=>ucfirst(mb_strtolower(str_replace('_',' ',$code))),
+        };
+    }
+
     public static function matrix(array $report): array
     {
         $headers = ['Identificación','Estudiante','Matrícula','Estado asignatura'];
@@ -33,7 +46,7 @@ final class GradeHistoryReport
         foreach ($report['students'] as $student) {
             $id = $student['matricula_asignatura_id'];
             $final = $report['finals'][$id] ?? [];
-            $row = [(string)$student['identificacion'], $student['estudiante'], (string)$student['numero_matricula'], $student['estado_asignatura']];
+            $row = [(string)$student['identificacion'], $student['estudiante'], (string)$student['numero_matricula'], self::label($student['estado_asignatura'])];
             foreach ($columns as [$type,$key]) {
                 $value = match ($type) {
                     'grade' => $key === null ? null : ($report['grades'][$id][$key]['nota_obtenida'] ?? null),
@@ -42,7 +55,7 @@ final class GradeHistoryReport
                 };
                 $row[] = $value === null ? null : (float)$value;
             }
-            $row[] = $final['estado'] ?? null;
+            $row[] = isset($final['estado']) ? self::label($final['estado']) : null;
             $row[] = !$final ? 'Sin resultado' : ((int)$final['oficial'] === 1 ? 'Oficial' : 'No oficial');
             $rows[] = $row;
         }
@@ -54,7 +67,7 @@ final class GradeHistoryReport
     public static function xlsx(array $report): string
     {
         $m = self::matrix($report);
-        return DocumentExport::xlsx($m['headers'],$m['rows'],'HISTÓRICO DE NOTAS',$m['metadata'],$m['formats'], ['widths'=>[0=>18,1=>38,2=>18,3=>22], 'numericWidth'=>15,'freezeColumn'=>'C']);
+        return DocumentExport::xlsx($m['headers'],$m['rows'],'HISTÓRICO DE NOTAS',$m['metadata'],$m['formats'], ['widths'=>[0=>18,1=>38,2=>18,3=>22], 'numericWidth'=>15,'freezeColumn'=>'C','groups'=>array_merge([['label'=>'Datos del estudiante','indices'=>[0,1,2,3]]],$m['groups'])]);
     }
 
     public static function pdf(array $report): string
