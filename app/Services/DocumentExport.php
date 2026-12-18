@@ -24,7 +24,7 @@ final class DocumentExport
         return $pdf->output();
     }
 
-    public static function xlsx(array $headers, iterable $rows, string $title = 'REPORTE INSTITUCIONAL', array $metadata = [], array $numberFormats = []): string
+    public static function xlsx(array $headers, iterable $rows, string $title = 'REPORTE INSTITUCIONAL', array $metadata = [], array $numberFormats = [], array $layout = []): string
     {
         if (!$headers) throw new \InvalidArgumentException('Se requieren encabezados.');
         $book = new Spreadsheet();
@@ -81,12 +81,14 @@ final class DocumentExport
             $sheet->getRowDimension($headerRow)->setRowHeight(30);
             for ($i=1; $i<=count($headers); $i++) {
                 $column = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
-                $sheet->getColumnDimension($column)->setWidth(max(14,min(42,mb_strlen((string)array_values($headers)[$i-1])+4)));
+                $width = $layout['widths'][$i-1] ?? (isset($numberFormats[$i-1]) ? ($layout['numericWidth'] ?? null) : null);
+                $sheet->getColumnDimension($column)->setWidth($width ?? max(14,min(42,mb_strlen((string)array_values($headers)[$i-1])+4)));
                 if (isset($numberFormats[$i-1]) && $row > $headerRow+1) {
                     $sheet->getStyle($column.($headerRow+1).':'.$column.($row-1))->getNumberFormat()->setFormatCode($numberFormats[$i-1]);
                 }
             }
-            $sheet->freezePane('A'.($headerRow+1));
+            $sheet->freezePane(($layout['freezeColumn'] ?? 'A').($headerRow+1));
+            if (isset($layout['numericWidth'])) $sheet->getRowDimension($headerRow)->setRowHeight(60);
             $sheet->setAutoFilter('A'.$headerRow.':'.$last.max($headerRow,$row-1));
             $sheet->getPageSetup()->setOrientation('landscape')->setPaperSize(9)->setFitToWidth(1)->setFitToHeight(0);
             $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd($headerRow,$headerRow);
