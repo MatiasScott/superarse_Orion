@@ -106,11 +106,25 @@ final class GradeHistoryReport
         // Split wide reports into tables with repeated student identity columns.
         $body = '<p>Reporte de consulta. No constituye certificación académica.</p>';
         $part = 0;
+        $documentary = false;
         foreach ($m['groups'] as $group) {
-          foreach (array_chunk($group['indices'],10) as $chunk) {
+            if (str_starts_with($group['label'], 'Q10 histórico')) $documentary = true;
+        }
+        foreach ($m['groups'] as $group) {
+          $indices = $group['indices'];
+          if ($documentary && $group['label'] === 'Resultados finales') {
+              $hasResults = false;
+              foreach ($m['rows'] as $row) {
+                  foreach (array_slice($indices,0,4) as $i) {
+                      if ($row[$i] !== null && $row[$i] !== '') $hasResults = true;
+                  }
+              }
+              if (!$hasResults) continue;
+          }
+          foreach (array_chunk($indices,10) as $chunk) {
             if ($part++ > 0) $body .= '<div style="page-break-before:always"></div>';
             $body .= '<h3>'.$escape($group['label']).'</h3>';
-            $cols = array_merge([0,1,2,3],$chunk);
+            $cols = array_merge(str_starts_with($group['label'], 'Q10 histórico') ? [0,1] : [0,1,2,3],$chunk);
             $body .= '<table style="font-size:8pt"><thead><tr>';
             foreach ($cols as $i) $body .= '<th>'.$escape($m['headers'][$i]).'</th>';
             $body .= '</tr></thead><tbody>';
