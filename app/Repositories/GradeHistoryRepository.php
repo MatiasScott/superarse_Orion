@@ -15,6 +15,17 @@ final class GradeHistoryRepository
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function filterOptions(): array
+    {
+        return [
+            'periodo'=>$this->rows("SELECT DISTINCT p.id,p.nombre,p.fecha_inicio FROM periodos_academicos p JOIN ofertas_academicas o ON o.periodo_academico_id=p.id ORDER BY p.fecha_inicio DESC,p.nombre",[]),
+            'carrera'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM carreras c JOIN ofertas_academicas o ON o.carrera_id=c.id ORDER BY c.nombre",[]),
+            'sede'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM sedes c JOIN ofertas_academicas o ON o.sede_id=c.id ORDER BY c.nombre",[]),
+            'modalidad'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM modalidades_academicas c JOIN ofertas_academicas o ON o.modalidad_academica_id=c.id ORDER BY c.nombre",[]),
+            'asignatura'=>$this->rows("SELECT DISTINCT ma.id,CONCAT(a.nombre,' — ',c.nombre,' (malla ',ma.malla_id,')') AS nombre FROM malla_asignaturas ma JOIN asignaturas a ON a.id=ma.asignatura_id JOIN secciones s ON s.malla_asignatura_id=ma.id AND s.deleted_at IS NULL JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id ORDER BY nombre",[]),
+        ];
+    }
+
     public function sections(array $filters, bool $includeArchived = false): array
     {
         $sql = "SELECT s.id,s.codigo,s.nombre,s.fecha_apertura,s.fecha_cierre,
