@@ -40,7 +40,7 @@ final class AcademicReportController
             }
             $sections=$repo->sections($filters,$archived);
             View::render('admin/academico/reportes/historico',[
-                'title'=>'Histórico de notas','sections'=>$sections,'filters'=>$filters,
+                'title'=>'Histórico de notas','sections'=>$sections,'filters'=>$filters,'options'=>$repo->filterOptions(),
                 'archived'=>$archived,'selected'=>$id,'matrix'=>$report?GradeHistoryReport::matrix($report):null,
                 'canExcel'=>self::allowed('excel'),'canPdf'=>self::allowed('pdf')
             ]);
