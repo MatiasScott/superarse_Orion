@@ -23,7 +23,7 @@ final class GradeConsolidatedReport
         foreach ($subjects as $id=>$name) {
             $start = count($headers);
             array_push($headers,'Ordinaria','Supletorio','Definitiva','Estado');
-            $groups[] = ['label'=>$name.' (#'.$id.')','indices'=>range($start,$start+3)];
+            $groups[] = ['label'=>$name,'indices'=>range($start,$start+3)];
         }
         $rows = [];
         $formats = [];
@@ -46,6 +46,40 @@ final class GradeConsolidatedReport
             $rows[] = $row;
         }
         return compact('headers','rows','groups','formats','students','subjects');
+    }
+
+    public static function pdf(array $records,array $metadata): string
+    {
+        $m = self::matrix($records);
+        $h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $body = '<p>Consulta académica. No constituye certificación. Los resultados no oficiales se identifican expresamente.</p>';
+        $groups = array_slice($m['groups'],1);
+        foreach (array_chunk($groups,2) as $page=>$chunk) {
+            if ($page) $body .= '<div style="page-break-before:always"></div>';
+            $body .= '<table style="font-size:8pt"><thead><tr><th rowspan="2">Identificación</th><th rowspan="2">Estudiante</th>';
+            $cols = [0,1];
+            foreach ($chunk as $group) {
+                $body .= '<th colspan="4">'.$h($group['label']).'</th>';
+                $cols = array_merge($cols,$group['indices']);
+            }
+            $body .= '</tr><tr>';
+            foreach (array_slice($cols,2) as $i) $body .= '<th>'.$h($m['headers'][$i]).'</th>';
+            $body .= '</tr></thead><tbody>';
+            foreach ($m['rows'] as $row) {
+                $body .= '<tr>';
+                foreach ($cols as $i) {
+                    $value = $row[$i];
+                    if ($value !== null && isset($m['formats'][$i])) {
+                        $value = number_format((float)$value,abs($value-round($value,3))>0.0000001?4:3,'.','');
+                    }
+                    $body .= '<td>'.$h($value ?? '').'</td>';
+                }
+                $body .= '</tr>';
+            }
+            $body .= '</tbody></table>';
+        }
+        if (!$groups) $body .= '<p>No existen asignaturas para esta consulta.</p>';
+        return DocumentExport::pdf(InstitutionalDocument::render('CONSOLIDADO DE CALIFICACIONES',$body,$metadata,[],true),true);
     }
 
     public static function xlsx(array $records,array $metadata): string
