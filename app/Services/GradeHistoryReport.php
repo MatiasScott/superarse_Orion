@@ -59,6 +59,35 @@ final class GradeHistoryReport
             $row[] = !$final ? 'Sin resultado' : ((int)$final['oficial'] === 1 ? 'Oficial' : 'No oficial');
             $rows[] = $row;
         }
+        // Keep source columns separate from official results, even when labels match.
+        $sourceColumns = [];
+        $sourceValues = [];
+        foreach ($report['students'] as $student) {
+            $id = $student['matricula_asignatura_id'];
+            $source = $report['historicalSources'][$id] ?? null;
+            if (!$source) continue;
+            foreach ($source['valores'] as $cell) {
+                $key = json_encode([$cell['columna'],$cell['titulo'],$cell['parcial'],$cell['ponderacion']], JSON_THROW_ON_ERROR);
+                $sourceColumns[$key] = implode(' / ', array_filter([
+                    $cell['columna'], $cell['parcial'], $cell['titulo'], $cell['ponderacion']
+                ], static fn($v) => $v !== null && $v !== ''));
+                $value = $cell['valor'];
+                // Preserve original decimal representation as text; no rounding.
+                $sourceValues[$id][$key] = $value === null ? null : (string)$value;
+            }
+        }
+        if ($sourceColumns) {
+            $start = count($headers);
+            $headers[] = 'Fuente documental Q10';
+            foreach ($sourceColumns as $label) $headers[] = $label;
+            foreach ($report['students'] as $i=>$student) {
+                $id = $student['matricula_asignatura_id'];
+                $source = $report['historicalSources'][$id] ?? null;
+                $rows[$i][] = $source ? $source['archivo'].' / '.$source['hoja'].' / fila '.$source['fila'] : null;
+                foreach ($sourceColumns as $key=>$label) $rows[$i][] = $sourceValues[$id][$key] ?? null;
+            }
+            $groups[] = ['label'=>'Q10 histórico — fuente documental, no oficializada','indices'=>range($start,count($headers)-1)];
+        }
         $section = $report['section'];
         $metadata = ['Período'=>$section['periodo'],'Oferta'=>$section['oferta'],'Curso'=>$section['nombre'],'Código'=>$section['codigo'],'Apertura'=>$section['fecha_apertura'] ?? 'No registrada','Cierre'=>$section['fecha_cierre'] ?? 'No registrado'];
         return compact('headers','rows','formats','metadata','groups');
