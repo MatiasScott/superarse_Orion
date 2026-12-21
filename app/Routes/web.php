@@ -498,5 +498,8 @@ $router->post(
 
 // Orion v0.11.12 — solicitudes por cohorte académica
 
+$router->get('/admin/academico/reportes/historico', [\App\Controllers\Admin\AcademicReportController::class, 'index']);
+$router->get('/admin/academico/reportes/historico/excel', [\App\Controllers\Admin\AcademicReportController::class, 'excel']);
+$router->get('/admin/academico/reportes/historico/pdf', [\App\Controllers\Admin\AcademicReportController::class, 'pdf']);
 $router->get('/admin/academico/evaluacion/recursos', [\App\Controllers\Admin\GradebookController::class, 'index']);
 $router->post('/admin/academico/evaluacion/recursos/crear', [\App\Controllers\Admin\GradebookController::class, 'create']);
