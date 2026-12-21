@@ -59,4 +59,29 @@ check($sheet->getCell('A'.$row)->getValue()==='0000000001','Excel conserva ident
 check((float)$sheet->getCell('E'.($row+9))->getValue()===0.0 && $sheet->getCell('E'.($row+9))->getValue()!==null && $sheet->getCell('G'.($row+9))->getValue()===null,'Excel conserva cero y ausencia');
 check((float)$sheet->getCell('F'.($row+9))->getValue()===9.125,'Excel conserva tres decimales');
 $book->disconnectWorksheets();
+
+ // Documentary Q10 values must never overwrite operational grades.
+$report['historicalSources'] = [
+    1=>['archivo'=>'Q10.xlsx','hoja'=>'Notas','fila'=>12,'valores'=>[
+        ['columna'=>'E','titulo'=>'Parámetro','parcial'=>'P1','ponderacion'=>'8.75%','valor'=>'0'],
+        ['columna'=>'F','titulo'=>'Parcial','parcial'=>'P1','ponderacion'=>'50%','valor'=>'9.12345'],
+        ['columna'=>'G','titulo'=>'Final','parcial'=>null,'ponderacion'=>null,'valor'=>null],
+    ]],
+    2=>['archivo'=>'Q10.xlsx','hoja'=>'Notas','fila'=>13,'valores'=>[
+        ['columna'=>'E','titulo'=>'Parámetro','parcial'=>'P1','ponderacion'=>'8.75%','valor'=>'7.25'],
+    ]],
+];
+$h=GradeHistoryReport::matrix($report);
+check(count($h['headers'])===33,'Q10 agrega columnas documentales independientes');
+check($h['rows'][0][4]===9.13,'Q10 no altera nota operativa');
+check($h['rows'][0][29]==='Q10.xlsx / Notas / fila 12','Q10 conserva procedencia');
+check($h['rows'][0][30]==='0' && $h['rows'][0][31]==='9.12345' && $h['rows'][0][32]===null,'Q10 conserva cero precision y ausencia');
+check($h['rows'][1][30]==='7.25' && $h['rows'][1][31]===null && $h['rows'][2][29]===null,'Q10 no mezcla estudiantes');
+check(file_put_contents($dir.'/historico-q10.xlsx',GradeHistoryReport::xlsx($report))>0,'Excel Q10 generado');
+$historicalBook=IOFactory::load($dir.'/historico-q10.xlsx');
+$historicalSheet=$historicalBook->getActiveSheet();
+check($historicalSheet->getCell('AE'.$row)->getValue()==='0' && $historicalSheet->getCell('AF'.$row)->getValue()==='9.12345','Excel Q10 conserva valores documentales como texto');
+$historicalBook->disconnectWorksheets();
+check(str_starts_with(GradeHistoryReport::pdf($report),'%PDF-'),'PDF Q10 generado');
+
 echo "Archivos de prueba: $dir\nPRUEBA SINTETICA COMPLETADA (sin acceso a base de datos)\n";
