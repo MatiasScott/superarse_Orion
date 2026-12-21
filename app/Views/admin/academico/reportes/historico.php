@@ -4,20 +4,35 @@ $url=rtrim($_ENV['APP_URL']??'','/').'/admin/academico/reportes/historico';
 $query=http_build_query(array_merge($filters,['archivadas'=>$archived?'1':'0']));
 ?>
 <div class="page-head"><div><span class="eyebrow">ACADÉMICO · REPORTES</span><h1>Histórico de notas</h1><p>Consulta institucional. No constituye certificación académica.</p></div></div>
+<style>
+.history-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;align-items:end}
+.history-field{display:flex;flex-direction:column;gap:6px;min-width:0;font-weight:600}
+.history-field select{width:100%;min-width:0;padding:10px;border:1px solid #c4ced8;border-radius:7px;background:white;color:#172b43;font:inherit;font-weight:400}
+.history-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.history-section{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.history-section .history-field{flex:1;min-width:220px}
+</style>
 <section class="card">
 <form method="get" action="<?=$h($url)?>">
+<div class="history-filters">
 <?php foreach (['periodo'=>'Período','carrera'=>'Carrera','sede'=>'Sede','modalidad'=>'Modalidad','asignatura'=>'Asignatura'] as $key=>$label): ?>
-<label><?=$h($label)?> (ID) <input type="number" min="1" name="<?=$h($key)?>" value="<?=$h($filters[$key])?>"></label>
+<label class="history-field"><?=$h($label)?>
+<select name="<?=$h($key)?>"><option value="">Todas las opciones</option>
+<?php foreach ($options[$key] as $option): ?>
+<option value="<?=(int)$option['id']?>" <?=(string)$filters[$key]===(string)$option['id']?'selected':''?>><?=$h($option['nombre'])?></option>
 <?php endforeach; ?>
+</select></label>
+<?php endforeach; ?>
+</div><div class="history-actions">
 <label><input type="checkbox" name="archivadas" value="1" <?=$archived?'checked':''?>> Incluir secciones archivadas</label>
-<button class="btn btn-primary">Buscar</button>
+<button class="btn btn-primary">Buscar</button><a href="<?=$h($url)?>">Limpiar filtros</a></div>
 </form>
 <form method="get" action="<?=$h($url)?>">
 <?php foreach ($filters as $key=>$value): ?><input type="hidden" name="<?=$h($key)?>" value="<?=$h($value)?>"><?php endforeach; ?>
 <input type="hidden" name="archivadas" value="<?=$archived?'1':'0'?>">
-<label>Sección <select name="id" required><option value="">Seleccione</option>
-<?php foreach ($sections as $s): ?><option value="<?=(int)$s['id']?>" <?=(int)$selected===(int)$s['id']?'selected':''?>><?=$h($s['periodo'].' · '.$s['oferta'].' · '.$s['nombre'].' · '.$s['codigo'])?></option><?php endforeach; ?>
-</select></label><button class="btn btn-primary">Consultar</button>
+<div class="history-section"><label class="history-field">Sección <select name="id" required><option value="">Seleccione</option>
+<?php foreach ($sections as $s): ?><option value="<?=(int)$s['id']?>" <?=(int)$selected===(int)$s['id']?'selected':''?>><?=$h($s['periodo'].' · '.$s['oferta'].' · '.$s['nombre'].' · '.$s['estado'])?></option><?php endforeach; ?>
+</select></label><button class="btn btn-primary">Consultar</button></div>
 </form>
 <p><?=count($sections)?> secciones disponibles.</p>
 </section>
