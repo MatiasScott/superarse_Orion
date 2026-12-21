@@ -36,12 +36,28 @@ final class GradeConsolidatedReport
                     continue;
                 }
                 $cell = $cells[0];
+                $q10Count = (int)($cell['q10_cantidad'] ?? 0);
+                if ($q10Count > 1) {
+                    array_push($row,null,null,null,'Múltiples fuentes Q10: revisar detalle');
+                    continue;
+                }
+                if ($q10Count === 1 && $cell['oficial'] === null) {
+                    foreach (['q10_ordinaria','q10_supletorio','q10_definitiva'] as $key) {
+                        $formats[count($row)] = '0.000#';
+                        $row[] = $cell[$key] === null ? null : (float)$cell[$key];
+                    }
+                    $row[] = 'Histórico Q10 / no certificado';
+                    continue;
+                }
                 foreach (['nota_final_ordinaria','nota_supletorio','nota_final_definitiva'] as $key) {
                     $formats[count($row)] = '0.000#';
                     $row[] = $cell[$key] === null ? null : (float)$cell[$key];
                 }
                 $row[] = $cell['oficial'] === null ? 'Sin resultado' :
                     ((int)$cell['oficial']===1 ? 'Oficial' : 'No oficial').' / '.($cell['resultado'] ?? 'Sin estado');
+                if ($q10Count === 1 && $cell['oficial'] !== null) {
+                    $row[count($row)-1] .= ' / Q10 disponible: revisar detalle';
+                }
             }
             $rows[] = $row;
         }
@@ -52,7 +68,7 @@ final class GradeConsolidatedReport
     {
         $m = self::matrix($records);
         $h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $body = '<p>Consulta académica. No constituye certificación. Los resultados no oficiales se identifican expresamente.</p>';
+        $body = '<p>Consulta académica. No constituye certificación. Los resultados no oficiales y las fuentes históricas Q10 se identifican expresamente. Q10 no implica oficialización Orion.</p>';
         $groups = array_slice($m['groups'],1);
         foreach (array_chunk($groups,2) as $page=>$chunk) {
             if ($page) $body .= '<div style="page-break-before:always"></div>';
