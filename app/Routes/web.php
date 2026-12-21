@@ -501,5 +501,8 @@ $router->post(
 $router->get('/admin/academico/reportes/historico', [\App\Controllers\Admin\AcademicReportController::class, 'index']);
 $router->get('/admin/academico/reportes/historico/excel', [\App\Controllers\Admin\AcademicReportController::class, 'excel']);
 $router->get('/admin/academico/reportes/historico/pdf', [\App\Controllers\Admin\AcademicReportController::class, 'pdf']);
+$router->get('/admin/academico/reportes/consolidado', [\App\Controllers\Admin\GradeConsolidatedController::class, 'index']);
+$router->get('/admin/academico/reportes/consolidado/excel', [\App\Controllers\Admin\GradeConsolidatedController::class, 'excel']);
+$router->get('/admin/academico/reportes/consolidado/pdf', [\App\Controllers\Admin\GradeConsolidatedController::class, 'pdf']);
 $router->get('/admin/academico/evaluacion/recursos', [\App\Controllers\Admin\GradebookController::class, 'index']);
 $router->post('/admin/academico/evaluacion/recursos/crear', [\App\Controllers\Admin\GradebookController::class, 'create']);
