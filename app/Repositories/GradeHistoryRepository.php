@@ -95,7 +95,22 @@ final class GradeHistoryRepository
             WHERE ma.seccion_id=?", [$section]) as $final) {
             $finals[$final['matricula_asignatura_id']] = $final;
         }
+        // V6 sources are documentary evidence, never official gradebook values.
+        $historicalSources = [];
+        if ($includeArchived && $this->rows("SELECT 1 FROM information_schema.tables
+            WHERE table_schema=DATABASE() AND table_name='migracion_q10_v6_fuentes'", [])) {
+            foreach ($this->rows("SELECT v.matricula_asignatura_id,v.registro_json
+                FROM migracion_q10_v6_fuentes v
+                JOIN matricula_asignaturas ma ON ma.id=v.matricula_asignatura_id
+                JOIN migracion_q10_historico_notas n ON n.source_grade_id=v.source_grade_id
+                    AND n.matricula_asignatura_id=ma.id AND n.estado='IMPORTADO'
+                WHERE ma.seccion_id=?", [$section]) as $source) {
+                $historicalSources[$source['matricula_asignatura_id']] =
+                    json_decode($source['registro_json'], true, 512, JSON_THROW_ON_ERROR);
+            }
+        }
         return [
+            'historicalSources'=>$historicalSources,
             'section'=>$sections[0], 'students'=>$students, 'partials'=>$partials,
             'parameters'=>$parameters, 'grades'=>$grades,
             'officialPartials'=>$officialPartials, 'finals'=>$finals,
