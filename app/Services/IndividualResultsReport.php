@@ -4,11 +4,46 @@ namespace App\Services;
 
 final class IndividualResultsReport
 {
+    // Consultation only: never changes official grades or academic status.
+    private static function summaryRow(array $s): array
+    {
+        $num=static fn($v)=>$v===null?null:(float)$v;
+        $o=[$num($s['nota_final_ordinaria']),$num($s['nota_supletorio']),$num($s['nota_final_definitiva'])];
+        $source=$s['oficial']===null?'Sin resultado Orion':((int)$s['oficial']===1?'Oficial Orion':'No oficial Orion');
+        $q=$s['q10'];
+        $abs=null;
+        if (count($q)>1) {
+            $source.=' / Q10 múltiple: revisar';
+        } elseif (count($q)===1) {
+            $v=$q[0];
+            $h=[$num($v['nota_ordinaria']),$num($v['nota_supletorio']),$num($v['nota_final'])];
+            $abs=$v['inasistencias_acumuladas']===null?null:(int)$v['inasistencias_acumuladas'];
+            $ref='Q10 / '.$v['source_grade_id'];
+            if ($s['oficial']===null) {
+                $o=$h;
+                $source=$ref.' (documental)';
+            } elseif ((int)$s['oficial']===1 && $h[2]!==null && $o[2]!==null) {
+                $same=true;
+                foreach ($o as $i=>$n) {
+                    if (($n===null)!==($h[$i]===null) || ($n!==null && abs($n-round($h[$i],2,PHP_ROUND_HALF_UP))>0.000001)) $same=false;
+                }
+                if ($same) {
+                    $o=$h;
+                    $source=$ref.' (precisión original; Orion coincide a 2 dec.)';
+                } else $source.=' / '.$ref.': revisar diferencia';
+            } else $source.=' / '.$ref.': revisar';
+        }
+        return array_merge([$s['nivel'],$s['asignatura'],(int)$s['numero_intento'],$s['estado']],$o,[$s['resultado'],$source,$abs]);
+    }
     public static function matrix(array $report): array
     {
         $headers=['Nivel','Asignatura','Intento','Estado matrícula','Ordinaria','Supletorio','Definitiva','Resultado','Fuente','Inasistencias Q10'];
         $rows=[];
         foreach ($report['subjects'] as $s) {
+            if (!empty($report['integral']) && empty($report['audit'])) {
+                $rows[]=self::summaryRow($s);
+                continue;
+            }
             $base=[$s['nivel'],$s['asignatura'],(int)$s['numero_intento'],$s['estado']];
             $number=static fn($v)=>$v===null?null:(float)$v;
             $rows[]=array_merge($base,[$number($s['nota_final_ordinaria']),$number($s['nota_supletorio']),
@@ -24,12 +59,13 @@ final class IndividualResultsReport
             array_unshift($headers,'Período');
             $i=0;
             foreach ($report['subjects'] as $s) {
-                for ($j=0;$j<1+count($s['q10']);$j++) array_unshift($rows[$i++],$s['periodo']);
+                for ($j=0;$j<(!empty($report['audit'])?1+count($s['q10']):1);$j++) array_unshift($rows[$i++],$s['periodo']);
             }
         }
         $metadata=['Estudiante'=>$report['person']['nombre'],'Identificación'=>(string)$report['person']['numero_identificacion'],
             'Carrera'=>$report['trajectory']['carrera'],'Malla'=>$report['trajectory']['malla'],
             'Período'=>$report['selected']['periodo'],'Matrícula'=>$report['selected']['numero_matricula']];
+        if (!empty($report['integral'])) $metadata['Vista']=empty($report['audit'])?'Resumen histórico de consulta':'Auditoría de fuentes';
         $formats=!empty($report['integral'])?[5=>'0.000#',6=>'0.000#',7=>'0.000#']:[4=>'0.000#',5=>'0.000#',6=>'0.000#'];
         return compact('headers','rows','metadata','formats');
     }
@@ -43,7 +79,7 @@ final class IndividualResultsReport
     {
         $m=self::matrix($report);
         $h=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
-        $body='<p>Consulta institucional. No constituye certificación. Las fuentes Q10 son evidencia documental independiente.</p><table style="font-size:8pt"><thead><tr>';
+        $body='<p>Consulta institucional. No constituye certificación. La precisión original Q10 se muestra en el resumen solo si coincide con Orion al redondear a dos decimales, o si no existe resultado Orion. No modifica notas oficiales.</p><table style="font-size:8pt"><thead><tr>';
         foreach ($m['headers'] as $v) $body.='<th>'.$h($v).'</th>';
         $body.='</tr></thead><tbody>';
         foreach ($m['rows'] as $row) {
