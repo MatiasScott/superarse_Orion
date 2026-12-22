@@ -503,6 +503,7 @@ $router->get('/admin/academico/reportes/actas', [\App\Controllers\Admin\GradeMin
 $router->get('/admin/academico/reportes/historico/excel', [\App\Controllers\Admin\AcademicReportController::class, 'excel']);
 $router->get('/admin/academico/reportes/actas/excel', [\App\Controllers\Admin\GradeMinutesController::class, 'excel']);
 $router->get('/admin/academico/reportes/historico/pdf', [\App\Controllers\Admin\AcademicReportController::class, 'pdf']);
+$router->post('/admin/academico/reportes/actas/validar', [\App\Controllers\Admin\GradeMinutesController::class, 'validateReview']);
 $router->get('/admin/academico/reportes/actas/pdf', [\App\Controllers\Admin\GradeMinutesController::class, 'pdf']);
 $router->get('/admin/academico/reportes/consolidado', [\App\Controllers\Admin\GradeConsolidatedController::class, 'index']);
 $router->get('/admin/academico/reportes/consolidado/excel', [\App\Controllers\Admin\GradeConsolidatedController::class, 'excel']);
