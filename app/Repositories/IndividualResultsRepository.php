@@ -25,6 +25,27 @@ final class IndividualResultsRepository
             OR CONCAT_WS(' ',p.primer_nombre,p.segundo_nombre,p.primer_apellido,p.segundo_apellido) LIKE ? ESCAPE '!')
             ORDER BY nombre,e.id LIMIT 50",[$like,$like,$like]);
     }
+    public function trajectoryReport(int $student,int $trajectory): array
+    {
+        $history=new AcademicHistoryRepository($this->db);
+        $report=null;
+        $subjects=[];
+        foreach ($history->enrollments($student) as $m) {
+            if ((int)$m['estudiante_carrera_id']!==$trajectory) continue;
+            $part=$this->report($student,(int)$m['id']);
+            $report=$report??$part;
+            foreach ($part['subjects'] as $s) {
+                $s['periodo']=$m['periodo'];
+                $subjects[]=$s;
+            }
+        }
+        if (!$report) throw new \DomainException('Trayectoria sin matrículas disponibles.');
+        $report['subjects']=$subjects;
+        $report['selected']['periodo']='Todos los períodos';
+        $report['selected']['numero_matricula']='Varias matrículas';
+        $report['integral']=true;
+        return $report;
+    }
     public function report(int $student,int $enrollment): array
     {
         $history=new AcademicHistoryRepository($this->db);
