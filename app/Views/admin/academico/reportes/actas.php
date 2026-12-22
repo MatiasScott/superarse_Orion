@@ -69,6 +69,20 @@ $query=http_build_query(array_merge($filters,['archivadas'=>$archived?'1':'0']))
 </td><td><?=$h(str_replace('_',' ',$item['estado']))?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <?php endif; ?>
+<?php if ($canValidate && $eligibility['eligible']): ?>
+<form method="post" action="<?=$h($url.'/validar')?>">
+<input type="hidden" name="_csrf" value="<?=$h($csrf)?>">
+<input type="hidden" name="id" value="<?=(int)$selected?>">
+<input type="hidden" name="hash" value="<?=$h($eligibility['hash'])?>">
+<label>Justificación de la revisión <textarea name="observacion" required maxlength="1000" rows="3"></textarea></label>
+<button class="btn btn-primary" type="submit">Registrar revisión</button>
+</form>
+<?php endif; ?>
+<h2>Historial de revisiones</h2>
+<?php if (!$reviews): ?><p>No hay revisiones registradas.</p><?php endif; ?>
+<?php foreach ($reviews as $review): ?>
+<p>Usuario #<?=(int)$review['usuario_id']?> · <?=$h($review['created_at'])?> · <?=$h($review['observacion'])?> · <?=$eligibility['eligible'] && hash_equals($eligibility['hash'],$review['huella'])?'Coincide con evidencia actual':'No vigente'?></p>
+<?php endforeach; ?>
 <p>Solo resultados oficiales Orion. Los pendientes requieren validación antes de emitir un acta.</p>
 <div class="table-scroll" style="overflow:auto"><table><thead><tr><?php foreach ($matrix['headers'] as $header): ?><th><?=$h($header)?></th><?php endforeach; ?></tr></thead><tbody>
 <?php foreach ($matrix['rows'] as $row): ?><tr><?php foreach ($row as $value): ?><td><?=$h($value??'')?></td><?php endforeach; ?></tr><?php endforeach; ?>
