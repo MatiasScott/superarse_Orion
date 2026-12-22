@@ -25,18 +25,25 @@ final class IndividualResultsController
         $enrollments=$person?$history->enrollments($student):[];
         $trajectories=[];
         if ($person) foreach ($history->trajectories($student) as $t) $trajectories[(int)$t['id']]=$t;
+        $trajectory=filter_var($r->input('trayectoria',''),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if ($trajectory && $enrollment) Response::abort(400,'Seleccione un solo alcance.');
         $report=null;
+        if ($trajectory) {
+            if (!$person) Response::abort(400,'Seleccione un estudiante.');
+            try { $report=$repo->trajectoryReport($student,$trajectory); }
+            catch (\DomainException $e) { Response::abort(404,$e->getMessage()); }
+        }
         if ($enrollment) {
             if (!$person) Response::abort(400,'Seleccione un estudiante.');
             try { $report=$repo->report($student,$enrollment); }
             catch (\DomainException $e) { Response::abort(404,$e->getMessage()); }
         }
         if ($action!=='ver') {
-            if (!$report) Response::abort(400,'Seleccione una matrícula.');
+            if (!$report) Response::abort(400,'Seleccione una matrícula o trayectoria.');
             $ext=$action==='excel'?'xlsx':'pdf';
             $bytes=$action==='excel'?IndividualResultsReport::xlsx($report):IndividualResultsReport::pdf($report);
             header('Content-Type: '.($ext==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/pdf'));
-            header('Content-Disposition: attachment; filename="resultados-'.$enrollment.'.'.$ext.'"');
+            header('Content-Disposition: attachment; filename="resultados-'.($trajectory?'trayectoria-'.$trajectory:$enrollment).'.'.$ext.'"');
             header('X-Content-Type-Options: nosniff');
             echo $bytes;
             return;
