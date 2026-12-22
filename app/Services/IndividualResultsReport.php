@@ -20,10 +20,17 @@ final class IndividualResultsReport
                     $q['inasistencias_acumuladas']===null?null:(int)$q['inasistencias_acumuladas']]);
             }
         }
+        if (!empty($report['integral'])) {
+            array_unshift($headers,'Período');
+            $i=0;
+            foreach ($report['subjects'] as $s) {
+                for ($j=0;$j<1+count($s['q10']);$j++) array_unshift($rows[$i++],$s['periodo']);
+            }
+        }
         $metadata=['Estudiante'=>$report['person']['nombre'],'Identificación'=>(string)$report['person']['numero_identificacion'],
             'Carrera'=>$report['trajectory']['carrera'],'Malla'=>$report['trajectory']['malla'],
             'Período'=>$report['selected']['periodo'],'Matrícula'=>$report['selected']['numero_matricula']];
-        $formats=[4=>'0.000#',5=>'0.000#',6=>'0.000#'];
+        $formats=!empty($report['integral'])?[5=>'0.000#',6=>'0.000#',7=>'0.000#']:[4=>'0.000#',5=>'0.000#',6=>'0.000#'];
         return compact('headers','rows','metadata','formats');
     }
     public static function xlsx(array $report): string
