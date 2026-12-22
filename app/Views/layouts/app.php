@@ -37,6 +37,7 @@ $user=Session::get('auth_user');$profile=Session::get('active_profile');
 <?php if(AccessService::can('academico.oferta.ver')):?><a href="<?=$u?>/admin/academico/oferta">Períodos y oferta</a><?php endif;?>
 <?php if(AccessService::can('academico.oferta.ver')):?><a href="<?=$u?>/admin/academico/evaluacion">Evaluación</a><?php endif;?>
 <?php if(\App\Controllers\Admin\AcademicReportController::allowed('ver')): ?><a href="<?=$u?>/admin/academico/reportes/historico">Reportes académicos</a><?php endif;?>
+<?php if(\App\Controllers\Admin\GradeMinutesController::allowed('ver')): ?><a href="<?=$u?>/admin/academico/reportes/actas">Actas de calificaciones</a><?php endif;?>
 <?php if(\App\Controllers\Admin\GradeConsolidatedController::allowed()): ?><a href="<?=$u?>/admin/academico/reportes/consolidado">Consolidado de calificaciones</a><?php endif;?>
 <?php if(\App\Controllers\Admin\IndividualResultsController::allowed()): ?><a href="<?=$u?>/admin/academico/reportes/individual">Resultados académicos individuales</a><?php endif;?>
 <?php if(AccessService::can('academico.matriculas.ver')):?><a href="<?=$u?>/admin/academico/matriculas">Matrículas y renovación</a><a href="<?=$u?>/admin/academico/cupos">Control de cupos</a><?php endif;?>
