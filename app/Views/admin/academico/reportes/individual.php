@@ -30,11 +30,14 @@ $url=rtrim($_ENV['APP_URL']??'','/').'/admin/academico/reportes/individual';
 <?php foreach ($trajectories as $t): ?><option value="<?=(int)$t['id']?>" <?=(!empty($report['integral']) && (int)$report['trajectory']['id']===(int)$t['id'])?'selected':''?>><?=$h($t['carrera'].' · '.$t['malla'].' · '.$t['fecha_inicio'])?></option><?php endforeach; ?>
 </select></label><button class="btn btn-primary">Consultar historial completo</button></form><?php endif; ?>
 </section>
-<?php if ($matrix): $query=http_build_query(['estudiante'=>$person['id']]+(!empty($report['integral'])?['trayectoria'=>$report['trajectory']['id']]:['matricula'=>$report['selected']['id']])); ?>
+<?php if ($matrix): $query=http_build_query(['estudiante'=>$person['id']]+(!empty($report['integral'])?['trayectoria'=>$report['trajectory']['id']]:['matricula'=>$report['selected']['id']]))+(!empty($report['audit'])?['auditoria'=>1]:[])); ?>
 <section class="card individual-report">
 <?php foreach ($matrix['metadata'] as $k=>$v): ?><p><strong><?=$h($k)?>:</strong> <?=$h($v)?></p><?php endforeach; ?>
 <a class="btn btn-primary" href="<?=$h($url.'/excel?'.$query)?>">Descargar Excel</a>
 <a class="btn btn-primary" href="<?=$h($url.'/pdf?'.$query)?>">Descargar PDF</a>
+<?php if (!empty($report['integral'])): ?>
+<p><a class="btn btn-primary" href="<?=$h($url.'?'.http_build_query(['estudiante'=>$person['id'],'trayectoria'=>$report['trajectory']['id'],'buscar'=>$term,'auditoria'=>empty($report['audit'])?1:0]))?>"><?=empty($report['audit'])?'Ver auditoría de fuentes':'Ver resumen histórico'?></a></p>
+<?php endif; ?>
 <p>Las filas Q10 son evidencia documental independiente. No equivalen a oficialización. Las celdas vacías no equivalen a cero.</p>
 <div class="table-scroll"><table><thead><tr><?php foreach ($matrix['headers'] as $v): ?><th><?=$h($v)?></th><?php endforeach; ?></tr></thead><tbody>
 <?php foreach ($matrix['rows'] as $row): ?><tr><?php foreach ($row as $i=>$v): ?><td><?=$h($v!==null && isset($matrix['formats'][$i])?number_format($v,abs($v-round($v,3))>0.0000001?4:3,'.',''):($v??''))?></td><?php endforeach; ?></tr><?php endforeach; ?>
