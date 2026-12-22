@@ -23,10 +23,14 @@ $url=rtrim($_ENV['APP_URL']??'','/').'/admin/academico/reportes/individual';
 <?php if ($person): ?><h2><?=$h($person['nombre'])?></h2><p><?=$h($person['numero_identificacion'])?></p>
 <form method="get" action="<?=$h($url)?>"><input type="hidden" name="estudiante" value="<?=(int)$person['id']?>"><input type="hidden" name="buscar" value="<?=$h($term)?>">
 <label>Carrera, trayectoria y período<select name="matricula" required><option value="">Seleccione una matrícula</option>
-<?php foreach ($enrollments as $m): $t=$trajectories[(int)$m['estudiante_carrera_id']]??[]; ?><option value="<?=(int)$m['id']?>" <?=($report && (int)$report['selected']['id']===(int)$m['id'])?'selected':''?>><?=$h(($t['carrera']??'').' · '.($t['malla']??'').' · '.$m['periodo'].' · '.$m['estado'])?></option><?php endforeach; ?>
-</select></label><button class="btn btn-primary">Consultar</button></form><?php endif; ?>
+<?php foreach ($enrollments as $m): $t=$trajectories[(int)$m['estudiante_carrera_id']]??[]; ?><option value="<?=(int)$m['id']?>" <?=($report && empty($report['integral']) && (int)$report['selected']['id']===(int)$m['id'])?'selected':''?>><?=$h(($t['carrera']??'').' · '.($t['malla']??'').' · '.$m['periodo'].' · '.$m['estado'])?></option><?php endforeach; ?>
+</select></label><button class="btn btn-primary">Consultar</button></form>
+<form method="get" action="<?=$h($url)?>"><input type="hidden" name="estudiante" value="<?=(int)$person['id']?>"><input type="hidden" name="buscar" value="<?=$h($term)?>">
+<label>Resultados completos de la carrera<select name="trayectoria" required><option value="">Seleccione una trayectoria</option>
+<?php foreach ($trajectories as $t): ?><option value="<?=(int)$t['id']?>" <?=(!empty($report['integral']) && (int)$report['trajectory']['id']===(int)$t['id'])?'selected':''?>><?=$h($t['carrera'].' · '.$t['malla'].' · '.$t['fecha_inicio'])?></option><?php endforeach; ?>
+</select></label><button class="btn btn-primary">Consultar historial completo</button></form><?php endif; ?>
 </section>
-<?php if ($matrix): $query=http_build_query(['estudiante'=>$person['id'],'matricula'=>$report['selected']['id']]); ?>
+<?php if ($matrix): $query=http_build_query(['estudiante'=>$person['id']]+(!empty($report['integral'])?['trayectoria'=>$report['trajectory']['id']]:['matricula'=>$report['selected']['id']])); ?>
 <section class="card individual-report">
 <?php foreach ($matrix['metadata'] as $k=>$v): ?><p><strong><?=$h($k)?>:</strong> <?=$h($v)?></p><?php endforeach; ?>
 <a class="btn btn-primary" href="<?=$h($url.'/excel?'.$query)?>">Descargar Excel</a>
