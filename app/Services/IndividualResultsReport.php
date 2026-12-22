@@ -67,6 +67,31 @@ final class IndividualResultsReport
             'Período'=>$report['selected']['periodo'],'Matrícula'=>$report['selected']['numero_matricula']];
         if (!empty($report['integral'])) $metadata['Vista']=empty($report['audit'])?'Resumen histórico de consulta':'Auditoría de fuentes';
         $formats=!empty($report['integral'])?[5=>'0.000#',6=>'0.000#',7=>'0.000#']:[4=>'0.000#',5=>'0.000#',6=>'0.000#'];
+        // Append load columns without changing existing grade indices.
+        if ($report['subjects'] && isset($report['subjects'][0]['malla_asignatura_id'])) {
+            array_push($headers,'Código','Créditos','Horas semanales','Horas totales');
+            $i=0;
+            foreach ($report['subjects'] as $s) {
+                $count=!empty($report['integral']) && empty($report['audit'])?1:1+count($s['q10']);
+                for ($j=0;$j<$count;$j++) {
+                    array_push($rows[$i++],$s['asignatura_codigo'],
+                        $j===0?(float)$s['creditos']:null,
+                        $j===0 && $s['ih_semanal']!==null?(float)$s['ih_semanal']:null,
+                        $j===0 && $s['ih_total']!==null?(float)$s['ih_total']:null);
+                }
+            }
+            $metadata['Sede']=$report['trajectory']['sede']??'No registrada';
+            $metadata['Modalidad']=$report['trajectory']['modalidad']??'No registrada';
+            $fmt=static fn($v)=>$v===null?'N/D':number_format($v,3,'.','');
+            $metadata['Criterio de indicadores']='Consulta: carga única por asignatura de malla; promedios por intento evaluable, fuentes separadas. Excluye anulaciones y retiros. No certifica.';
+            foreach (AcademicLoadSummary::calculate($report['subjects']) as $k=>$s) {
+                $metadata['Carga '.($k+1).' · '.$s['periodo']]='Asignaturas: '.$s['asignaturas'].'; intentos: '.$s['intentos'].'; créditos: '.$fmt($s['creditos']).'; horas: '.$fmt($s['horas']).'; créditos aprobados oficiales: '.$fmt($s['creditos_aprobados']).'; horas aprobadas oficiales: '.$fmt($s['horas_aprobadas']);
+                foreach (['oficial'=>'Orion oficial','documental'=>'Q10 documental'] as $key=>$label) {
+                    $a=$s[$key];
+                    $metadata[$label.' '.($k+1)]='n='.$a['n'].'; promedio simple: '.$fmt($a['simple']).'; ponderado por créditos: '.$fmt($a['ponderado']);
+                }
+            }
+        }
         return compact('headers','rows','metadata','formats');
     }
     public static function xlsx(array $report): string
