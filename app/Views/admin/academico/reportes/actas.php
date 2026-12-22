@@ -19,14 +19,31 @@ $query=http_build_query(array_merge($filters,['archivadas'=>$archived?'1':'0']))
 <label class="history-field"><?=$h($label)?>
 <select name="<?=$h($key)?>"><option value="">Todas las opciones</option>
 <?php foreach ($options[$key] as $option): ?>
-<option value="<?=(int)$option['id']?>" <?=(string)$filters[$key]===(string)$option['id']?'selected':''?>><?=$h($option['nombre'])?></option>
+<option <?php if ($key==='asignatura'): ?>data-carrera="<?=(int)$option['carrera_id']?>"<?php endif; ?> value="<?=(int)$option['id']?>" <?=(string)$filters[$key]===(string)$option['id']?'selected':''?>><?=$h($option['nombre'])?></option>
 <?php endforeach; ?>
 </select></label>
 <?php endforeach; ?>
 </div><div class="history-actions">
-<label><input type="checkbox" name="archivadas" value="1" <?=$archived?'checked':''?>> Incluir secciones archivadas</label>
+<label><input type="checkbox" name="archivadas" value="1" <?=$archived?'checked':''?>> Incluir secciones archivadas o cerradas</label>
 <button class="btn btn-primary">Buscar</button><a href="<?=$h($url)?>">Limpiar filtros</a></div>
 </form>
+<script>
+(function(){
+    const form=document.currentScript.previousElementSibling;
+    const career=form.querySelector('select[name="carrera"]');
+    const subject=form.querySelector('select[name="asignatura"]');
+    const options=Array.from(subject.options).slice(1);
+    function refresh(){
+        const selected=subject.value;
+        subject.replaceChildren(new Option('Todas las opciones',''));
+        options.filter(o=>!career.value || o.dataset.carrera===career.value).forEach(o=>subject.append(o));
+        subject.value=selected;
+        if(subject.selectedIndex<0) subject.value='';
+    }
+    career.addEventListener('change',refresh);
+    refresh();
+})();
+</script>
 <form method="get" action="<?=$h($url)?>">
 <?php foreach ($filters as $key=>$value): ?><input type="hidden" name="<?=$h($key)?>" value="<?=$h($value)?>"><?php endforeach; ?>
 <input type="hidden" name="archivadas" value="<?=$archived?'1':'0'?>">
@@ -35,6 +52,7 @@ $query=http_build_query(array_merge($filters,['archivadas'=>$archived?'1':'0']))
 </select></label><button class="btn btn-primary">Consultar</button></div>
 </form>
 <p><?=count($sections)?> secciones disponibles.</p>
+<?php if (!$sections): ?><p role="status">No hay secciones con estos filtros. Para períodos históricos, incluya secciones archivadas y pruebe con todas las modalidades: algunas ofertas Q10 no tienen modalidad registrada.</p><?php endif; ?>
 </section>
 <?php if ($matrix!==null): ?>
 <section class="card">
