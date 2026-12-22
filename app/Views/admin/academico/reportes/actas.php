@@ -59,6 +59,16 @@ $query=http_build_query(array_merge($filters,['archivadas'=>$archived?'1':'0']))
 <?php foreach ($matrix['metadata'] as $key=>$value): ?><p><strong><?=$h($key)?>:</strong> <?=$h($value)?></p><?php endforeach; ?>
 <?php if ($canExcel): ?><a class="btn" href="<?=$h($url.'/excel?'.$query.'&id='.$selected)?>">Descargar Excel</a><?php endif; ?>
 <?php if ($canPdf): ?><a class="btn" href="<?=$h($url.'/pdf?'.$query.'&id='.$selected)?>">Descargar PDF</a><?php endif; ?>
+<?php if ($eligibility!==null): ?>
+<h2>Validación previa al cierre</h2>
+<p><strong><?=$eligibility['eligible']?'Sin bloqueos preliminares':'Cierre bloqueado'?></strong> · Pendientes: <?=(int)$eligibility['pending']?>. Esta revisión no emite actas.</p>
+<div class="table-scroll"><table><thead><tr><th>Estudiante</th><th>Definitiva Orion</th><th>Definitiva Q10 / fuente</th><th>Validación</th></tr></thead><tbody>
+<?php foreach ($eligibility['rows'] as $item): ?>
+<tr><td><?=$h($item['estudiante']['estudiante'])?></td><td><?=$h($item['resultado']['nota_final_definitiva']??'')?></td><td>
+<?php foreach ($item['notas_q10'] as $note): ?><div><?=$h($note['nota_final']??'Sin nota')?> / <?=$h($note['source_grade_id'])?></div><?php endforeach; ?>
+</td><td><?=$h(str_replace('_',' ',$item['estado']))?></td></tr>
+<?php endforeach; ?></tbody></table></div>
+<?php endif; ?>
 <p>Solo resultados oficiales Orion. Los pendientes requieren validación antes de emitir un acta.</p>
 <div class="table-scroll" style="overflow:auto"><table><thead><tr><?php foreach ($matrix['headers'] as $header): ?><th><?=$h($header)?></th><?php endforeach; ?></tr></thead><tbody>
 <?php foreach ($matrix['rows'] as $row): ?><tr><?php foreach ($row as $value): ?><td><?=$h($value??'')?></td><?php endforeach; ?></tr><?php endforeach; ?>
