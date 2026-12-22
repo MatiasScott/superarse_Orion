@@ -18,12 +18,20 @@ final class GradeMinutesEligibility
                 && in_array($f['estado']??'', ['APROBADO','REPROBADO_SIN_SUPLETORIO','REPROBADO_SUPLETORIO'],true)
                 && (!isset($f['nota_supletorio']) || $valid($f['nota_supletorio']));
             $reason=$complete?'OFICIAL_COMPLETO':'RESULTADO_PENDIENTE';
-            if (isset($report['historicalSources'][$id])) $reason='REQUIERE_CONCILIACION_Q10';
+            $notes=$report['historicalNotes'][$id]??[];
+            if (count($notes)>1) $reason='FUENTES_Q10_MULTIPLES';
+            elseif (count($notes)===1) {
+                $q=$notes[0]['nota_final']??null;
+                if (!$valid($q)) $reason='Q10_SIN_FINAL';
+                elseif (!$complete) $reason='Q10_PENDIENTE_VALIDACION';
+                elseif (abs(round((float)$q,2,PHP_ROUND_HALF_UP)-(float)$f['nota_final_definitiva'])>0.000001) $reason='DISCREPANCIA_Q10';
+                else $reason='Q10_PRECISION_COMPATIBLE_PENDIENTE';
+            } elseif (isset($report['historicalSources'][$id])) $reason='REQUIERE_CONCILIACION_Q10';
             if ($id<=0 || isset($seen[$id])) $reason='IDENTIDAD_AMBIGUA';
             $seen[$id]=true;
             if ($reason!=='OFICIAL_COMPLETO') $pending++;
             $rows[]=['id'=>$id,'estado'=>$reason,'estudiante'=>$s,'resultado'=>$f,
-                'fuente'=>$report['historicalSources'][$id]??null];
+                'notas_q10'=>$notes,'fuente'=>$report['historicalSources'][$id]??null];
         }
         // This is a preliminary check, not authorization to issue or persist an act.
         $eligible=count($rows)>0 && $pending===0;
