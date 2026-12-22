@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 use App\Core\{Container,Database,Request,Response,Session,View};
 use App\Repositories\GradeHistoryRepository;
-use App\Services\{AccessService,GradeMinutesReport};
+use App\Services\{AccessService,GradeMinutesReport,GradeMinutesEligibility};
 
 final class GradeMinutesController
 {
@@ -42,6 +42,7 @@ final class GradeMinutesController
             View::render('admin/academico/reportes/actas',[
                 'title'=>'Borrador de acta de calificaciones','sections'=>$sections,'filters'=>$filters,'options'=>$repo->filterOptions(),
                 'archived'=>$archived,'selected'=>$id,'matrix'=>$report?GradeMinutesReport::matrix($report):null,
+                'eligibility'=>$report?GradeMinutesEligibility::assess($report):null,
                 'canExcel'=>self::allowed('excel'),'canPdf'=>self::allowed('pdf')
             ]);
         } catch (\InvalidArgumentException $e) {
