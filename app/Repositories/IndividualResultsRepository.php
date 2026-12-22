@@ -57,7 +57,8 @@ final class IndividualResultsRepository
         $trajectory=null;
         foreach ($history->trajectories($student) as $t) if ((int)$t['id']===(int)$selected['estudiante_carrera_id']) $trajectory=$t;
         if (!$trajectory) throw new \DomainException('Trayectoria no disponible.');
-        $subjects=$this->rows("SELECT ma.id,a.codigo AS asignatura_codigo,a.nombre AS asignatura,
+        $subjects=$this->rows("SELECT ma.id,ma.malla_asignatura_id,mas.creditos,mas.ih_semanal,mas.ih_total,mas.evaluable,
+            ema.codigo AS estado_codigo,a.codigo AS asignatura_codigo,a.nombre AS asignatura,
             n.nombre AS nivel,ma.numero_intento,ema.nombre AS estado,
             f.nota_final_ordinaria,f.nota_supletorio,f.nota_final_definitiva,f.oficial,rc.codigo AS resultado
             FROM matricula_asignaturas ma JOIN malla_asignaturas mas ON mas.id=ma.malla_asignatura_id
@@ -73,7 +74,12 @@ final class IndividualResultsRepository
             WHERE ma.matricula_id=? AND q.estado='IMPORTADO' ORDER BY q.source_grade_id",[$enrollment]);
         $bySubject=[];
         foreach ($sources as $source) $bySubject[(int)$source['matricula_asignatura_id']][]=$source;
-        foreach ($subjects as &$subject) $subject['q10']=$bySubject[(int)$subject['id']]??[];
+        foreach ($subjects as &$subject) {
+            $subject['q10']=$bySubject[(int)$subject['id']]??[];
+            $subject['periodo']=$selected['periodo'];
+            $subject['periodo_id']=$selected['periodo_academico_id'];
+            $subject['matricula_estado']=$selected['estado_codigo'];
+        }
         unset($subject);
         return compact('person','selected','trajectory','subjects');
     }
