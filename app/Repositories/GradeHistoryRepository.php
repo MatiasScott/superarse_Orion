@@ -22,7 +22,7 @@ final class GradeHistoryRepository
             'carrera'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM carreras c JOIN ofertas_academicas o ON o.carrera_id=c.id ORDER BY c.nombre",[]),
             'sede'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM sedes c JOIN ofertas_academicas o ON o.sede_id=c.id ORDER BY c.nombre",[]),
             'modalidad'=>$this->rows("SELECT DISTINCT c.id,c.nombre FROM modalidades_academicas c JOIN ofertas_academicas o ON o.modalidad_academica_id=c.id ORDER BY c.nombre",[]),
-            'asignatura'=>$this->rows("SELECT DISTINCT ma.id,CONCAT(a.nombre,' — ',c.nombre,' (malla ',ma.malla_id,')') AS nombre FROM malla_asignaturas ma JOIN asignaturas a ON a.id=ma.asignatura_id JOIN secciones s ON s.malla_asignatura_id=ma.id AND s.deleted_at IS NULL JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id ORDER BY nombre",[]),
+            'asignatura'=>$this->rows("SELECT DISTINCT ma.id,o.carrera_id,CONCAT(a.nombre,' — ',c.nombre,' (malla ',ma.malla_id,')') AS nombre FROM malla_asignaturas ma JOIN asignaturas a ON a.id=ma.asignatura_id JOIN secciones s ON s.malla_asignatura_id=ma.id AND s.deleted_at IS NULL JOIN ofertas_academicas o ON o.id=s.oferta_academica_id JOIN carreras c ON c.id=o.carrera_id ORDER BY nombre",[]),
         ];
     }
 
