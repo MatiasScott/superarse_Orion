@@ -120,7 +120,16 @@ final class GradeHistoryRepository
                     json_decode($source['registro_json'], true, 512, JSON_THROW_ON_ERROR);
             }
         }
+        $historicalNotes=[];
+        if ($this->rows("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='migracion_q10_historico_notas'",[])) {
+            foreach ($this->rows("SELECT n.source_grade_id,n.matricula_asignatura_id,n.nota_ordinaria,n.nota_supletorio,n.nota_final
+                FROM migracion_q10_historico_notas n JOIN matricula_asignaturas ma ON ma.id=n.matricula_asignatura_id
+                WHERE ma.seccion_id=? AND n.estado='IMPORTADO' ORDER BY n.source_grade_id",[$section]) as $note) {
+                $historicalNotes[$note['matricula_asignatura_id']][]=$note;
+            }
+        }
         return [
+            'historicalNotes'=>$historicalNotes,
             'historicalSources'=>$historicalSources,
             'section'=>$sections[0], 'students'=>$students, 'partials'=>$partials,
             'parameters'=>$parameters, 'grades'=>$grades,
