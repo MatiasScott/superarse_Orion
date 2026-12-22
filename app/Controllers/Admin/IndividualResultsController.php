@@ -38,6 +38,7 @@ final class IndividualResultsController
             try { $report=$repo->report($student,$enrollment); }
             catch (\DomainException $e) { Response::abort(404,$e->getMessage()); }
         }
+        if ($report) $report['audit']=$r->input('auditoria','')==='1';
         if ($action!=='ver') {
             if (!$report) Response::abort(400,'Seleccione una matrícula o trayectoria.');
             $ext=$action==='excel'?'xlsx':'pdf';
